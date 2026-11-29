@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Mathe & Statistik – Lernapp</title>
+<title>Uni-Lernapp</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -230,6 +230,15 @@ input.took{border-color:#fbbf24 !important;box-shadow:0 0 0 3px rgba(251,191,36,
 #app{padding-bottom:110px}
 .btn.sm{padding:10px 13px;font-size:14px}
 .fab{width:52px;height:52px;font-size:24px;opacity:.95}
+
+/* Uni-Lernapp: Fächer & Countdown */
+.subj{padding:16px}
+.subj.soon{opacity:.78;cursor:default}
+.exam{display:inline-flex;align-items:center;gap:4px;margin-top:12px;padding:7px 12px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+.exam b{color:var(--txt)}
+.exam.warm{border-color:#fbbf24;color:#fde68a}
+.exam.hot{border-color:#f97316;background:rgba(249,115,22,.28);color:#ffedd5}
+.hero .exam{margin-top:10px}
 </style>
 </head>
 <body>
@@ -4663,6 +4672,74 @@ function calcFab(show) {
 }
 
 "use strict";
+/* ============ Uni-Lernapp: Fächer-Startseite & Klausur-Countdown ============ */
+const SUBJECTS = [
+  { id: 'mathe', title: 'Mathematik & Statistik', go: '#/m', icon: 'fn', style: '--acc:#8b7bff;--accb:#60a5fa',
+    sub: () => `${CHAPTERS.length} Kapitel · ${TOPICS.length} Unterthemen`, progress: () => sum(CHAPTERS.map(c => chapterProgress(c.id))) / CHAPTERS.length },
+  { id: 'eb', title: 'Externe Berichterstattung', go: null, icon: 'book', style: '--acc:#fbbf24;--accb:#10b981',
+    sub: () => 'HGB & IFRS · Inhalte folgen im nächsten Update', progress: () => 0 }
+];
+const UNI_KEY = 'uni-lernapp-v1';
+const Uni = {
+  d: null,
+  load() { try { this.d = JSON.parse(localStorage.getItem(UNI_KEY)) || {}; } catch (e) { this.d = {}; } this.d.exams = this.d.exams || {}; return this.d; },
+  save() { try { localStorage.setItem(UNI_KEY, JSON.stringify(this.d)); } catch (e) { } }
+};
+Uni.load();
+
+/* Tage bis zur Klausur (Kalendertage, lokale Zeit) */
+function examDays(iso) {
+  if (!iso) return null;
+  const [y, m, d] = iso.split('-').map(Number), t = new Date(), today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  return Math.round((new Date(y, m - 1, d) - today) / 86400000);
+}
+const fmtDate = iso => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y}`; };
+function examChip(id) {
+  const iso = Uni.d.exams[id], n = examDays(iso);
+  let txt, cls = '';
+  if (n == null) txt = '📅 Klausurdatum eintragen';
+  else if (n > 1) { txt = `📅 Klausur in <b>${n}</b> Tagen · ${fmtDate(iso)}`; cls = n <= 14 ? 'hot' : n <= 42 ? 'warm' : ''; }
+  else if (n === 1) { txt = '📅 Klausur <b>morgen</b>!'; cls = 'hot'; }
+  else if (n === 0) { txt = '📅 Klausur <b>heute</b> – viel Erfolg!'; cls = 'hot'; }
+  else txt = `📅 Klausur war am ${fmtDate(iso)} · neues Datum?`;
+  return `<button class="exam ${cls}" data-exam="${id}">${txt}</button>`;
+}
+
+function viewUni() {
+  const a = Store.d.activeTest && Store.d.activeTest.items ? Store.d.activeTest : null;
+  return header('Uni-Lernapp', null) + `
+  <div class="hero"><p>BWL · Frankfurt School</p></div>
+  ${a ? `<div class="glass kcard kt" style="margin-bottom:14px;border-color:var(--acc)" data-go="#/test/run">
+    <div class="row"><div class="ico">${ICONS.test}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Mathe-Test fortsetzen</h3>
+    <div class="sub">Aufgabe ${(a.idx || 0) + 1} von ${a.items.length}</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div></div>` : ''}
+  <div class="list">${SUBJECTS.map(s => {
+    const p = s.progress();
+    return `<div class="glass kcard subj ${s.go ? '' : 'soon'}" style="${s.style}" ${s.go ? `data-go="${s.go}"` : ''}>
+      <div class="row"><div class="ico">${ICONS[s.icon]}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">${s.title}</h3><div class="sub">${s.sub()}</div></div>
+      ${s.go ? ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"') : '<span class="neu">BALD</span>'}</div>
+      ${s.go ? `<div class="row small muted" style="margin-top:12px"><div class="bar sp" style="margin:0"><i style="width:${Math.round(p * 100)}%"></i></div><span style="margin-left:10px;min-width:34px;text-align:right">${Math.round(p * 100)} %</span></div>` : ''}
+      ${examChip(s.id)}
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function openExamModal(id) {
+  const s = SUBJECTS.find(x => x.id === id), cur = Uni.d.exams[id] || '';
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="panel glass" style="${s.style}"><div class="row"><h3 class="sp" style="margin:0">Klausurdatum</h3><button class="ibtn" data-close>✕</button></div>
+    <p class="muted small" style="margin:6px 0 14px">${s.title}</p>
+    <input type="date" id="examdate" class="search" value="${cur}" style="color-scheme:dark">
+    <div class="actions" style="margin-top:16px"><button class="btn pri grow" data-save>Speichern</button>${cur ? '<button class="btn" data-del>Entfernen</button>' : ''}</div></div>`;
+  const close = () => m.remove();
+  m.onclick = e => {
+    if (e.target === m || e.target.closest('[data-close]')) return close();
+    if (e.target.closest('[data-save]')) { const v = m.querySelector('#examdate').value; if (v) Uni.d.exams[id] = v; else delete Uni.d.exams[id]; Uni.save(); close(); render(); }
+    if (e.target.closest('[data-del]')) { delete Uni.d.exams[id]; Uni.save(); close(); render(); }
+  };
+  document.body.appendChild(m);
+}
+
+"use strict";
 /* ============ Oberfläche ============ */
 const $app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -4682,15 +4759,15 @@ function ring(p, cls) {
   <circle cx="19" cy="19" r="${r}" fill="none" stroke="var(--acc)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c * p} ${c}" transform="rotate(-90 19 19)"/>
   <text x="19" y="23" text-anchor="middle" font-size="10" fill="var(--muted)">${Math.round(p * 100)}</text></svg>`;
 }
-function header(title, back, extra = '') {
-  return `<header class="top">${back ? `<button class="ibtn" data-go="${back}" aria-label="Zurück">${ICONS.back}</button>` : ''}<h1>${title}</h1>${extra}${back ? `<button class="ibtn" data-go="#/" aria-label="Start">${ICONS.home}</button>` : ''}</header>`;
+function header(title, back, extra = '', home = '#/m') {
+  return `<header class="top">${back ? `<button class="ibtn" data-go="${back}" aria-label="Zurück">${ICONS.back}</button>` : ''}<h1>${title}</h1>${extra}${back && home ? `<button class="ibtn" data-go="${home}" aria-label="Start">${ICONS.home}</button>` : ''}</header>`;
 }
 
 /* ------------------------------------------------ Startseite */
 function viewHome() {
   const last = Store.d.tests.slice(-1)[0];
-  return header('Mathe & Statistik', null) + `
-  <div class="hero"><p>BA Mathematik und Statistik · Frankfurt School</p></div>
+  return `<div class="k1" style="--acc:#8b7bff;--accb:#60a5fa">` + header('Mathe & Statistik', '#/', '', null) + `
+  <div class="hero"><p>BA Mathematik und Statistik · Frankfurt School</p>${examChip('mathe')}</div>
   ${Store.d.activeTest && Store.d.activeTest.items ? (() => { const a = Store.d.activeTest, done = a.items.filter(it => it.ans && it.ans.some(x => x != null && x !== '')).length;
     return `<div class="glass kcard kt" style="margin-bottom:14px;border-color:var(--acc)" data-go="#/test/run">
     <div class="row"><div class="ico">${ICONS.test}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Test fortsetzen</h3>
@@ -4718,13 +4795,13 @@ function viewHome() {
   <div class="glass kcard" style="margin-top:14px;--acc:#fbbf24;--accb:#f97316" data-go="#/formeln">
     <div class="row"><div class="ico">${ICONS.book}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Formelsammlung</h3>
     <div class="sub">Komplette Klausur-Formelsammlung zum Nachschlagen</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div>
-  </div>`;
+  </div></div>`;
 }
 
 /* ------------------------------------------------ Kapitel */
 function viewChapter(cid) {
   const c = chapterOf(cid);
-  return `<div class="${c.cls}">` + header(c.short, '#/') + `
+  return `<div class="${c.cls}">` + header(c.short, '#/m') + `
   <div class="hero"><h2>${c.title}</h2><p>${TOPICS.filter(t => t.ch === cid).length} Unterthemen · ${cid === 0 ? 'Lexikon & Rechengrundlagen' : 'Lernzettel & Aufgaben'}</p></div>
   <div class="list">${TOPICS.filter(t => t.ch === cid).map(t => `
     <div class="glass trow" data-go="#/t/${t.id}">
@@ -4767,7 +4844,7 @@ function viewTopic(tid, tab) {
 function viewAnsatzHome() {
   const chs = (sessionStorage.getItem('az-chs') || '').split(',').filter(Boolean).map(Number);
   const n = GENS.filter(g => g.az && (!chs.length || chs.includes(topicOf(g.topic).ch))).length;
-  return `<div class="kt" style="--acc:#e879f9;--accb:#22d3ee">` + header('Ansatz-Training', '#/') + `
+  return `<div class="kt" style="--acc:#e879f9;--accb:#22d3ee">` + header('Ansatz-Training', '#/m') + `
   <div class="hero"><h2>Ansatz-Training</h2><p>Ohne Rechnen: Formel wählen · Schritte ordnen · Werte zuordnen</p></div>
   <div class="chips" style="margin-bottom:14px"><button class="tog ${chs.length ? '' : 'on'}" data-azch="">Alle</button>${CHAPTERS.filter(c => GENS.some(g => g.az && topicOf(g.topic).ch === c.id)).map(c => `<button class="tog ${chs.includes(c.id) ? 'on' : ''}" data-azch="${c.id}">${c.short}</button>`).join('')}</div>
   <div class="small muted" style="margin-bottom:12px">${n} Aufgabentypen mit wechselnden Zahlen</div><div id="taskbox"></div></div>`;
@@ -5053,7 +5130,7 @@ function viewTestSetup(q) {
   const pre = q.ch ? [+q.ch] : [1, 2, 3];
   const cfg = TestState.cfg = TestState.cfg && !q.ch ? TestState.cfg : { ch: pre, topics: TOPICS.filter(t => pre.includes(t.ch)).map(t => t.id), n: 10, mc: true, calc: true, az: true, steps: false };
   ['calc', 'az'].forEach(k => { if (cfg[k] === undefined) cfg[k] = true; }); if (cfg.steps === undefined) cfg.steps = false;
-  return `<div class="kt">` + header('Test', '#/') + `
+  return `<div class="kt">` + header('Test', '#/m') + `
   <div class="hero"><h2>Test zusammenstellen</h2><p>Aufgaben aus mehreren Bereichen gemischt – Auswertung am Ende.</p></div>
   <div class="glass sect"><h4>Bereiche</h4><div class="chips">${CHAPTERS.map(c => `<button class="tog ${c.cls} ${cfg.ch.includes(c.id) ? 'on' : ''}" data-tch="${c.id}">${c.short}</button>`).join('')}</div></div>
   <div class="glass sect"><h4>Unterthemen</h4><div class="chips">${TOPICS.filter(t => cfg.ch.includes(t.ch)).map(t => `<button class="tog ${chapterOf(t.ch).cls} ${cfg.topics.includes(t.id) ? 'on' : ''}" data-ttop="${t.id}">${t.nr} ${esc(t.title)}</button>`).join('')}</div></div>
@@ -5140,7 +5217,7 @@ function viewTestResult() {
   const byTopic = {};
   its.forEach(it => { const tid = GEN_BY_ID[it.task.gid].topic; const b = byTopic[tid] = byTopic[tid] || { n: 0, p: 0 }; b.n++; b.p += it.res.filter(r => r.st !== 'bad').length / it.res.length; });
   const weak = Object.entries(byTopic).filter(([, b]) => b.p / b.n < 0.6).map(([t]) => topicOf(t));
-  return `<div class="kt">` + header('Auswertung', '#/') + `
+  return `<div class="kt">` + header('Auswertung', '#/m') + `
   <div class="glass sect" style="text-align:center"><div class="score">${Math.round(TestState.score * 100)} %</div>
   <div class="muted">${its.filter(it => it.res.every(r => r.st !== 'bad')).length} von ${its.length} Aufgaben vollständig richtig · ${Store.d.tests.slice(-1)[0].mins} min</div></div>
   ${weak.length ? `<div class="glass sect"><h4>Wiederholen</h4><div class="chips">${weak.map(t => `<button class="tog on ${chapterOf(t.ch).cls}" data-go="#/t/${t.id}">${t.nr} ${esc(t.title)}</button>`).join('')}</div></div>` : ''}
@@ -5152,7 +5229,7 @@ function viewTestResult() {
       <div style="margin-top:8px">${it.task.fields.map((f, i) => `<div class="small" style="margin:4px 0"><span class="fb ${it.res[i].st}">${it.res[i].st === 'ok' ? '✓' : it.res[i].st === 'near' ? '≈' : '✗'}</span> ${f.group ? '<div class="ghead" style="margin-top:8px">' + f.group + '</div>' : ''}${f.label || 'Antwort'} deine Eingabe: <b>${answerText(f, it.ans ? it.ans[i] : null)}</b> · richtig: ${correctText(f)}</div>`).join('')}</div>
       ${solHTML(it.task, false)}</details></div>`;
   }).join('')}</div>
-  <div class="actions"><button class="btn pri grow" data-go="#/test">Neuer Test</button><button class="btn" data-go="#/">Start</button></div></div>`;
+  <div class="actions"><button class="btn pri grow" data-go="#/test">Neuer Test</button><button class="btn" data-go="#/m">Start</button></div></div>`;
 }
 
 /* ------------------------------------------------ Kapitel 0: Lexikon */
@@ -5234,7 +5311,7 @@ function mountLexCards() {
 
 /* ------------------------------------------------ Formelsammlung */
 function viewFormeln(sec) {
-  return `<div style="--acc:#fbbf24;--accb:#f97316">` + header('Formelsammlung', '#/') + `
+  return `<div style="--acc:#fbbf24;--accb:#f97316">` + header('Formelsammlung', '#/m') + `
   <div class="hero"><h2>Formelsammlung</h2><p>Mathematik und Statistik · wie in der Klausur</p></div>
   <div class="chips" style="margin-bottom:14px">${FORMELN.map(f => `<button class="tog ${sec === f.id ? 'on' : ''}" data-fjump="${f.id}">${f.title}</button>`).join('')}</div>
   ${FORMELN.map(f => `<div class="glass sheet" id="f-${f.id}" style="margin-bottom:14px"><h3 style="font-size:19px">${f.title} <span class="badge">S. ${f.pages}</span></h3>${f.html}</div>`).join('')}</div>`;
@@ -5284,12 +5361,14 @@ function render() {
   else if (parts[0] === 'test' && parts[1] === 'run') { html = viewTestRun(); mount = mountTestRun; }
   else if (parts[0] === 'test' && parts[1] === 'result') html = viewTestResult();
   else if (parts[0] === 'test') { html = viewTestSetup(q); mount = mountTestSetup; }
-  else html = viewHome();
+  else if (parts[0] === 'm') html = viewHome();
+  else html = viewUni();
   $app.innerHTML = md(html);
   if (mount) mount();
   calcFab((parts[0] === 't' && parts[2] === 'ueben' && parts[1] !== 'g-lex') || (parts[0] === 'test' && parts[1] === 'run'));
 }
 document.addEventListener('click', e => {
+  const ex = e.target.closest('[data-exam]'); if (ex) { e.preventDefault(); e.stopPropagation(); openExamModal(ex.dataset.exam); return; }
   const dc = e.target.closest('[data-discard]'); if (dc) { e.preventDefault(); e.stopPropagation(); discardTest(); render(); return; }
   const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); const h = go.dataset.go; if (location.hash === h || (h === '#/' && !location.hash)) render(); else location.hash = h; window.scrollTo(0, 0); return; }
   const mo = e.target.closest('[data-modal]'); if (mo) openModal(mo.dataset.modal);
