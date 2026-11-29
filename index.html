@@ -239,6 +239,17 @@ input.took{border-color:#fbbf24 !important;box-shadow:0 0 0 3px rgba(251,191,36,
 .exam.warm{border-color:#fbbf24;color:#fde68a}
 .exam.hot{border-color:#f97316;background:rgba(249,115,22,.28);color:#ffedd5}
 .hero .exam{margin-top:10px}
+
+/* Externe Berichterstattung */
+.eb0{--acc:#38bdf8;--accb:#fbbf24} .eb1{--acc:#fbbf24;--accb:#f97316} .eb2{--acc:#10b981;--accb:#fbbf24}
+.eb3{--acc:#f472b6;--accb:#fbbf24} .eb4{--acc:#22d3ee;--accb:#10b981} .eb5{--acc:#a78bfa;--accb:#fbbf24} .eb6{--acc:#fb923c;--accb:#10b981}
+.bookhead{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.bookhead span:last-child{padding-left:4px}
+.slots.book{grid-auto-flow:row dense}
+.slots.book .slot{flex-direction:column;align-items:flex-start;justify-content:center;min-height:46px;padding:10px 12px}
+.slots.book .slot span:empty{display:none}
+.slots.book .slot b{text-align:left;font-size:14px;line-height:1.3}
+table.tk td{font-size:13.5px}
 </style>
 </head>
 <body>
@@ -3321,16 +3332,20 @@ const lexCat = id => LEX_CATS.find(c => c.id === id);
 const lexPlain = s => s.replace(/\\\(|\\\)/g, '');
 
 /* Quiz-Generator (für Übungs- und Testmodus) */
-G('lexq', 'g-lex', 'Begriffe-Quiz', () => {
-  const e = LEX[pickFresh('lexq', LEX.length)], dir = Math.random() < 0.5;
-  let pool = LEX.filter(x => x.cat === e.cat && x.id !== e.id && x.def !== e.def);
-  if (pool.length < 3) pool = pool.concat(LEX.filter(x => x.cat !== e.cat));
-  const others = shuffle(pool).slice(0, 3);
-  if (dir) return { q: T`Was bedeutet <b>${e.term}</b>?`, fields: [mc('', e.def, others.map(o => o.def))], sol: e.f ? T`\[${e.f}\]` : '' };
-  return { q: T`Welcher Begriff passt?<div class="box" style="margin-top:8px">${e.def}</div>`, fields: [mc('', e.term, others.map(o => o.term))], sol: e.f ? T`<b>${e.term}</b>: \[${e.f}\]` : '' };
-});
-GENS[GENS.length - 1].nv = LEX.length * 2;
-GENS[GENS.length - 1].mcq = false;
+/* Begriffe-Quiz je Fach (Lexikon wird zur Laufzeit gefiltert) */
+const lexOfSubj = sj => LEX.filter(e => (e.subj || 'mathe') === sj);
+function LEXQ(id, topic, sj) {
+  G(id, topic, 'Begriffe-Quiz', () => {
+    const L = lexOfSubj(sj), e = L[pickFresh(id, L.length)], dir = Math.random() < 0.5;
+    let pool = L.filter(x => x.cat === e.cat && x.id !== e.id && x.def !== e.def);
+    if (pool.length < 3) pool = pool.concat(L.filter(x => x.cat !== e.cat && x.def !== e.def));
+    const others = shuffle(pool).slice(0, 3);
+    if (dir) return { q: T`Was bedeutet <b>${e.term}</b>?`, fields: [mc('', e.def, others.map(o => o.def))], sol: e.f ? T`\[${e.f}\]` : '' };
+    return { q: T`Welcher Begriff passt?<div class="box" style="margin-top:8px">${e.def}</div>`, fields: [mc('', e.term, others.map(o => o.term))], sol: e.f ? T`<b>${e.term}</b>: \[${e.f}\]` : '' };
+  });
+  const g = GENS[GENS.length - 1]; g.mcq = false; g.lexq = true; g.nv = lexOfSubj(sj).length * 2; return g;
+}
+LEXQ('lexq', 'g-lex', 'mathe');
 
 /* ==================================================== Zuordnung */
 const GEN_BY_ID = Object.fromEntries(GENS.map(g => [g.id, g]));
@@ -3870,7 +3885,7 @@ function stepsOf(task) {
 }
 const isMultiNum = t => t.fields.length >= 2 && t.fields.some(f => f.type === 'num');
 /* einmalig prüfen, welche Generatoren mehrteilig sind */
-GENS.forEach(g => { if (g.st || g.mcq || g.az || g.id === 'lexq') return; try { const t = g.f(); if (isMultiNum(t)) g.multi = true; } catch (e) { } });
+GENS.forEach(g => { if (g.st || g.mcq || g.az || g.lexq) return; try { const t = g.f(); if (isMultiNum(t)) g.multi = true; } catch (e) { } });
 const hasSteps = g => !!(g.st || g.multi);
 
 "use strict";
@@ -4584,6 +4599,792 @@ LEXADD('stat', [
 ]);
 
 "use strict";
+/* ================= Fach: Externe Berichterstattung (HGB & IFRS) – Kapitel 0–2 ================= */
+const A = x => fmt(x, Math.abs(rnd(x, 2) - Math.round(x)) < 1e-9 ? 0 : 2);   // Betrag ohne €
+const E = x => A(x) + ' €';
+const ebDec = x => Math.abs(rnd(x, 2) - Math.round(x)) < 1e-9 ? 0 : 2;
+const numE = (label, ans, unit = '€') => num(label, ans, ebDec(ans) ? 2 : 0, unit);
+/* T-Konto als Tabelle: soll/haben = [[Text, Betrag]] */
+function tkonto(name, soll, haben, typ) {
+  const n = Math.max(soll.length, haben.length), row = (e) => e ? `<td style="text-align:left">${e[0]}</td><td>${e[1] === '' ? '' : A(e[1])}</td>` : '<td></td><td></td>';
+  return `<table class="tb tk"><tr><th colspan="2">S</th><th colspan="2">H</th></tr><tr><th colspan="4">${name}${typ ? ` <span class="small muted">(${typ})</span>` : ''}</th></tr>` +
+    Array.from({ length: n }, (_, i) => `<tr>${row(soll[i])}${row(haben[i])}</tr>`).join('') + '</table>';
+}
+/* Buchungssatz-Feld: soll/haben = [[Konto, Betrag]], extra = Ablenker ("Konto Betrag") */
+const ent = ([k, b]) => k + ' ' + A(b);
+function BOOK(soll, haben, extra = [], label = '') {
+  const slots = soll.map(e => ({ lab: '', ans: ent(e), grp: 'S' })).concat(haben.map(e => ({ lab: '', ans: ent(e), grp: 'H' })));
+  const vals = [...new Set(slots.map(s => s.ans).concat(extra.filter(Boolean)))];
+  return { type: 'assign', label, slots, pool: shuffle(vals) };
+}
+const bookStr = (soll, haben) => soll.map(ent).join(', ') + ' <b>an</b> ' + haben.map(ent).join(', ');
+const bookHint = '<div class="small muted" style="margin-top:6px">Tippe ein Feld an (Soll links, Haben rechts) und wähle Konto + Betrag. Die Reihenfolge innerhalb einer Seite ist egal.</div>';
+
+/* ---------------------------------------------------------------- Kapitel & Unterthemen */
+CHAPTERS.push(
+  { id: 10, subj: 'eb', cls: 'eb0', icon: 'book', title: 'Grundlagen', short: 'Grundlagen', sub: 'Kapitel 0 · Lexikon & englische Abkürzungen', hero: 'Lexikon & Abkürzungen' },
+  { id: 11, subj: 'eb', cls: 'eb1', icon: 'table', title: 'Abschlüsse & Rechnungslegung', short: 'Abschlüsse', sub: 'Kapitel 1 · Rechnungszwecke, Bilanz, Gesamterfolg, Kapitalflussrechnung' },
+  { id: 12, subj: 'eb', cls: 'eb2', icon: 'money', title: 'Buchführung', short: 'Buchführung', sub: 'Kapitel 2 · Konten, Buchungssätze, Steuern, Kontenabschluss' }
+);
+const EBT = (id, ch, nr, title, sheet) => TOPICS.push({ id, ch, nr, title, sheet });
+
+EBT('e-lex', 10, '0.1', 'Lexikon', '');
+
+/* ---------- 1.1 */
+EBT('e-zweck', 11, '1.1', 'Rechnungszwecke & Abschlusstypen', T`
+<h3>Externes vs. internes Rechnungswesen</h3>
+<ul><li><b>Extern</b> (Bilanzierung, Rechnungslegung): informiert <b>Außenstehende</b>, folgt <b>vorgegebenen Regeln</b> (HGB, IFRS), Ziel „true and fair view“ – ein den tatsächlichen Verhältnissen entsprechendes Bild der Vermögens-, Finanz- und Ertragslage (§ 264 (2) HGB).</li>
+<li><b>Intern</b> (Kostenrechnung, Controlling): für das Management, keine gesetzlichen Regeln, dient Planung, Steuerung und Kontrolle.</li></ul>
+<h3>Rechnungszwecke</h3>
+<div class="box"><b>1. Informationsfunktion:</b> entscheidungsnützliche Informationen (Decision Usefulness) über Vermögens-, Finanz- und Ertragslage für Investoren & Co. – vor allem der <b>Konzernabschluss</b>.<br>
+<b>2. Zahlungsbemessungsfunktion:</b> Bemessungsgrundlage für gewinnabhängige Zahlungen – <b>Steuern</b> (Maßgeblichkeit) und <b>Dividenden</b>, oft auch Boni – vor allem der <b>Einzelabschluss</b>.</div>
+<p><b>Stewardship</b> (Rechenschaft): Wie ist das Management mit den anvertrauten Ressourcen umgegangen? Nach dem IASB-Rahmenkonzept <b>kein eigenständiger Zweck</b>, sondern Teil der Informationsfunktion.</p>
+<p>Zielkonflikt: Ein niedriger Gewinn spart Steuern, ist aber ein negatives Signal an den Kapitalmarkt. Information → eher neutrale Abbildung, Zeitwerte (<b>IFRS</b>); Zahlungsbemessung → eher vorsichtig, Gläubigerschutz (<b>HGB</b>).</p>
+<h3>Bilanzpolitik</h3>
+<p>Gezielte Beeinflussung der Rechnungslegung durch Wahlrechte und Ermessen (z. B. Entwicklungskosten aktivieren oder nicht, Nutzungsdauer 8 oder 10 Jahre, Rückstellung ja/nein).</p>
+<table class="tb"><tr><th>Ziel</th><th>Typische Situation</th></tr><tr><td>Gewinnmaximierung</td><td>geplanter Börsengang</td></tr><tr><td>Gewinnminimierung („taking a bath“)</td><td>Steuerminimierung, neuer CEO</td></tr><tr><td>Gewinnglättung</td><td>Stabilität signalisieren</td></tr><tr><td>Zielgewinnerreichung („target beating“)</td><td>eigene Prognose übertreffen</td></tr></table>
+<h3>Abschlusstypen</h3>
+<ul><li><b>Einzelabschluss:</b> Pflicht für jeden Kaufmann (§ 242 HGB), immer nach <b>HGB</b>. Grundlage für Ausschüttung und – über die <b>Maßgeblichkeit</b> (§ 5 (1) EStG) – für die Steuern. Ein IFRS-Einzelabschluss kann freiwillig zusätzlich erstellt werden, ersetzt den HGB-Abschluss aber nicht.</li>
+<li><b>Konzernabschluss:</b> Mutterunternehmen (MU) + beherrschte Töchter (TU) „wie ein Unternehmen“ (Einheitstheorie): Beteiligungen werden eliminiert, stattdessen alle Vermögenswerte und Schulden der TU einbezogen. Keine Grundlage für Steuern/Dividenden.</li>
+<li><b>Kapitalmarktorientiertes MU</b> (Wertpapiere – auch nur Anleihen! – an einem geregelten EU-Markt): Konzernabschluss <b>Pflicht nach IFRS</b> (§ 315e HGB). Sonst Wahlrecht (§ 315e (3) HGB), auch für GmbHs.</li></ul>
+<div class="box tip">Beteiligung an einer Tochter: im <b>Einzelabschluss</b> als Beteiligung (ein Vermögenswert), im <b>Konzernabschluss</b> eliminiert und durch die einzelnen Vermögenswerte und Schulden der Tochter ersetzt (Kapitalkonsolidierung).</div>
+<h3>Verantwortung</h3>
+<p>Der <b>Vorstand</b> stellt den Abschluss auf und haftet: Jahresabschluss binnen <b>3 Monaten</b> (§ 264 (1) HGB), Konzernabschluss binnen <b>5 Monaten</b> (§ 290 HGB). Der <b>Aufsichtsrat</b> prüft (mit dem Abschlussprüfer als „Gehilfen“) und stellt den Abschluss im Regelfall durch Billigung fest (§ 172 AktG).</p>
+<p>Regulierung: EU-Recht, HGB, AktG, GmbHG, EStG …, private Standards (IFRS, DRS), IDW. Enforcement durch Abschlussprüfung und BaFin.</p>`);
+
+/* ---------- 1.2 */
+EBT('e-bilanz', 11, '1.2', 'Bilanz & Bilanzgleichung', T`
+<h3>Aufbau der Bilanz</h3>
+<table class="tb"><tr><th>Aktiva – Investition (Mittelverwendung)</th><th>Passiva – Finanzierung (Mittelherkunft)</th></tr>
+<tr><td style="text-align:left"><b>Vermögenswerte</b><br>• langfristig: Sachanlagen, immaterielle VW, finanzielle VW …<br>• kurzfristig: Vorräte, Forderungen LuL, Zahlungsmittel, Handelsbestände</td>
+<td style="text-align:left"><b>Eigenkapital</b> (Reinvermögen, kein Rückzahlungsanspruch)<br><b>Schulden</b><br>• langfristig: z. B. Anleihen<br>• kurzfristig: z. B. Verbindlichkeiten LuL</td></tr></table>
+<p><b>Langfristig</b>, wenn <b>nicht</b> innerhalb des normalen Geschäftszyklus bzw. von <b>12 Monaten</b> realisiert/erfüllt und nicht zu Handelszwecken gehalten bzw. keine Zahlungsmittel. IFRS geben kein festes Gliederungsschema vor, nur Mindestposten (IAS 1.54).</p>
+<h3>Bilanzgleichung</h3>
+\[\text{Vermögen} = \text{Bilanzsumme} = V_K + V_L = EK + S_K + S_L\]
+<table class="tb"><tr><th>Gesucht</th><th>Rechenweg</th></tr>
+<tr><td>Bilanzsumme</td><td>\(V_K + V_L\) bzw. \(EK + S_K + S_L\)</td></tr>
+<tr><td>Kurzfristiges Vermögen \(V_K\)</td><td>Bilanzsumme \(- V_L\)</td></tr>
+<tr><td>Langfristiges Vermögen \(V_L\)</td><td>Bilanzsumme \(- V_K\)</td></tr>
+<tr><td>Eigenkapital \(EK\)</td><td>Bilanzsumme \(- S_K - S_L\)</td></tr>
+<tr><td>Kurzfristige Schulden \(S_K\)</td><td>Bilanzsumme \(- EK - S_L\)</td></tr>
+<tr><td>Langfristige Schulden \(S_L\)</td><td>Bilanzsumme \(- EK - S_K\)</td></tr></table>
+<p>Das Eigenkapital ist eine <b>Residualgröße</b>: \(EK = \text{Vermögenswerte} - \text{Schulden}\) – genau das bliebe den Eigentümern im Insolvenzfall.</p>
+<h3>Eigenkapitalquote</h3>
+\[\text{EK-Quote} = \frac{\text{Eigenkapital}}{\text{Bilanzsumme}}\]
+${VL('Folien 1.2 · VW 2025', T`Bilanzsumme 644.467, langfristige Schulden 214.887, kurzfristige Schulden 226.525 (Mio. €).<br>\(EK = 644.467 - 214.887 - 226.525 = 203.055\) (ausgewiesen 203.054 – Rundung in Mio.).<br>EK-Quote \(= \frac{203.054}{644.467} \approx 31{,}5\,\%\).`)}
+<p>Minderheitenanteile im EK entstehen, wenn das MU Töchter beherrscht, aber nicht zu 100 % besitzt (Vollkonsolidierung mit Korrektur im EK).</p>`);
+
+/* ---------- 1.3 */
+EBT('e-erfolg', 11, '1.3', 'Gesamterfolg, EK-Veränderung & Anhang', T`
+<h3>Elemente eines Abschlusses</h3>
+<p>Bilanz · Gesamterfolgsrechnung · Kapitalflussrechnung · Eigenkapitalveränderungsrechnung · Anhang (+ Vergleichsinformationen). Zusätzlich nach deutschem/EU-Recht: <b>Lagebericht</b> (nicht in den IFRS geregelt).</p>
+<h3>Gesamterfolg (IFRS)</h3>
+\[\text{Gesamtergebnis} = \text{Gewinn oder Verlust (GuV)} + \text{sonstiges Ergebnis (OCI)}\]
+<ul><li><b>GuV:</b> kein festes Schema, Mindestposten (IAS 1.82): Umsatzerlöse, Finanzierungsaufwendungen, Ergebnis assoziierter Unternehmen (Equity-Methode), Steueraufwand, aufgegebene Geschäftsbereiche (IFRS 5).</li>
+<li><b>OCI:</b> bestimmte Neubewertungen zum Fair Value, die bewusst <b>nicht</b> in die GuV gehen (z. B. Pensionen IAS 19, FVOCI-Finanzinstrumente IFRS 9, Cashflow Hedges, Währungsumrechnung). Aufgeteilt in <b>reklassifizierbar</b> (später doch noch in die GuV = „recycling“) und nicht reklassifizierbar.</li></ul>
+<h3>GuV in Staffelform (Umsatzkostenverfahren)</h3>
+<table class="tb"><tr><td style="text-align:left">Umsatzerlöse („top line“)</td></tr><tr><td style="text-align:left">− Kosten der Umsatzerlöse (z. B. HK der verkauften Fahrzeuge)</td></tr><tr><th style="text-align:left">= Bruttoergebnis</th></tr>
+<tr><td style="text-align:left">− Vertriebs- und Verwaltungskosten (nach IFRS <b>nicht</b> in den Umsatzkosten) ± sonstige betriebliche Erträge/Aufwendungen</td></tr><tr><th style="text-align:left">= Operatives Ergebnis (EBIT)</th></tr>
+<tr><td style="text-align:left">± Finanzergebnis (Zinserträge/-aufwendungen)</td></tr><tr><th style="text-align:left">= Ergebnis vor Steuern</th></tr><tr><td style="text-align:left">− Ertragsteuern</td></tr><tr><th style="text-align:left">= Ergebnis nach Steuern („bottom line“)</th></tr></table>
+<h3>Eigenkapitalveränderung – nur drei Ursachen</h3>
+<ol><li><b>Transaktionen mit Eigentümern</b>: Kapitalerhöhungen, Ausschüttungen</li><li><b>Gewinn oder Verlust</b> der Periode (soweit nicht ausgeschüttet)</li><li><b>Sonstiges Ergebnis</b> (Bewertungsänderungen ohne GuV-Wirkung)</li></ol>
+\[EK_{\text{Ende}} = EK_{\text{Anfang}} + \text{Gewinn} + OCI + \text{Kapitalerhöhung} - \text{Dividende}\]
+<p>EK-Unterpositionen: gezeichnetes Kapital, Kapitalrücklage, Gewinnrücklagen, Neubewertungsrücklage (übrige Rücklagen aus OCI).</p>
+<p><b>Artikulation:</b> Bilanz, Gesamterfolg, KFR und EK-Veränderungsrechnung hängen technisch zusammen (Δ Zahlungsmittel = Netto-Cashflow; Δ EK = Gesamtergebnis + Transaktionen mit Eigentümern).</p>
+<h3>Anhang & Lagebericht</h3>
+<ul><li><b>Anhang:</b> erläutert die Rechenwerke (Bilanzierungs- und Bewertungsmethoden, Erläuterungen zu Bilanz und GuV, sonstige finanzielle Verpflichtungen, Beziehungen zu verbundenen Unternehmen).</li>
+<li><b>Lagebericht:</b> Gesamtbild, voraussichtliche Entwicklung, <b>Chancen und Risiken</b>, Risikomanagement, F&E. Darin der <b>Nachhaltigkeitsbericht</b> nach den <b>ESRS</b> (Pflicht für große Kapitalgesellschaften mit > 1.000 Mitarbeitenden), erarbeitet von der EFRAG.</li>
+<li><b>Doppelte Wesentlichkeit:</b> ein Nachhaltigkeitsaspekt ist wesentlich, wenn er wesentliche Auswirkungen auf Mensch/Umwelt hat (<b>Impact, inside-out</b>) <b>oder</b> finanziell wesentlich für das Unternehmen ist (<b>outside-in</b>) – oder beides.</li></ul>`);
+
+/* ---------- 1.4 */
+EBT('e-kfr', 11, '1.4', 'Kapitalflussrechnung', T`
+<h3>Wozu?</h3>
+<p>Die KFR erklärt die <b>Veränderung der Zahlungsmittel</b> (Liquidität) – es geht um <b>Ein- und Auszahlungen</b>, nicht um Erträge und Aufwendungen.</p>
+\[ZM_{\text{Anfang}} + CF_{\text{operativ}} + CF_{\text{Investition}} + CF_{\text{Finanzierung}} (\pm \text{Wechselkurse}) = ZM_{\text{Ende}}\]
+<table class="tb"><tr><th>Bereich</th><th>Beispiele</th></tr>
+<tr><td>Operativ (CFO)</td><td style="text-align:left">Barverkauf von Waren (+), Kauf von Handelswaren (−), Löhne (−)</td></tr>
+<tr><td>Investition (CFI)</td><td style="text-align:left">Kauf von Sachanlagen/immat. VW (−), Verkauf einer Sachanlage (+) – typisch negativ</td></tr>
+<tr><td>Finanzierung (CFF)</td><td style="text-align:left">Kapitalerhöhung (+), Kreditaufnahme (+), Tilgung (−), Dividende (−)</td></tr></table>
+<p>Was operativ ist, hängt vom Geschäftsmodell ab (bei Banken ist die Finanzierung operativ).</p>
+<h3>Indirekte Methode (üblich)</h3>
+<p>Start beim <b>Gewinn</b> und Bereinigung:</p>
+<ul><li>Erträge, die <b>keine Einzahlung</b> waren, abziehen (z. B. Verkauf auf Ziel)</li><li>Aufwendungen, die <b>keine Auszahlung</b> waren, addieren (z. B. <b>Abschreibungen</b>, Zuführung zu Rückstellungen)</li>
+<li>Einzahlungen, die kein Ertrag waren, addieren (z. B. Kundenanzahlungen)</li><li>Auszahlungen, die kein Aufwand waren, abziehen (z. B. Kauf von Vorräten)</li></ul>
+<h3>Working Capital im CFO</h3>
+<table class="tb"><tr><th>Veränderung</th><th>Wirkung auf CFO</th></tr>
+<tr><td>Vorräte ↑</td><td>− (gekauft, aber nicht als Aufwand erfasst)</td></tr><tr><td>Vorräte ↓</td><td>+</td></tr>
+<tr><td>Forderungen LuL ↑</td><td>− (Umsatz auf Ziel, noch kein Geld)</td></tr><tr><td>Forderungen LuL ↓</td><td>+</td></tr>
+<tr><td>Verbindlichkeiten LuL ↑</td><td>+ (noch nicht bezahlt)</td></tr><tr><td>Verbindlichkeiten LuL ↓</td><td>−</td></tr></table>
+<div class="box"><b>Schema</b><br>Gewinn<br>+ Abschreibungen<br>− Δ Vorräte − Δ Forderungen LuL + Δ Verbindlichkeiten LuL<br>= <b>CFO</b><br>− Kauf von Sachanlagen (= Δ Sachanlagen zu AK, wenn nichts verkauft wurde) = <b>CFI</b><br>+ Kapitalerhöhung + Aufnahme von Schulden − Tilgung − Dividende = <b>CFF</b><br>CFO + CFI + CFF = <b>Δ Zahlungsmittel</b></div>
+<p>Gewinn aus der Bilanz: Δ einbehaltene Gewinne (wenn keine Dividende). Abschreibungen: Δ kumulierte Abschreibungen (wenn kein Abgang).</p>
+${VL('Folien 1.2 · L 1-2', T`Gewinn 6.000 + Abschreibungen 8.000 − Δ Vorräte 4.000 − Δ Forderungen 22.000 + Δ Verbindlichkeiten LuL 26.000 = <b>CFO 14.000</b>; Kauf Sachanlagen <b>CFI −46.000</b>; Kapitalerhöhung 6.000 + Schuldverschreibungen 20.000 = <b>CFF 26.000</b>; Netto-CF \(= -6.000\) = Δ Zahlungsmittel (10.000 → 4.000) ✓`)}
+${VL('Webinar 1 · Aufgabe 6', T`Gewinn 240.000 + Abschreibungen 200.000 − Δ Vorräte 40.000 − Δ Forderungen 10.000 = <b>CFO 390.000</b>; <b>CFI −200.000</b>; Tilgung <b>CFF −160.000</b>; Netto-CF <b>+30.000</b> (Verbindlichkeiten dort als Finanzierung).`)}
+<p>Bei VW: Startpunkt Ergebnis vor Steuern, tatsächliche Steuerzahlungen abziehen, alle Abschreibungen addieren, nicht-operative Posten (z. B. Anlagenabgänge) herausrechnen.</p>`);
+
+/* ---------- 2.1 */
+EBT('e-konten', 12, '2.1', 'Abschlussposten & Konten', T`
+<h3>Fünf Abschlussposten</h3>
+<table class="tb"><tr><th></th><th>Posten</th><th>Beispiele</th></tr>
+<tr><td rowspan="3">Bilanz</td><td>Vermögenswerte</td><td style="text-align:left">Sachanlagen, immat. VW, Vorräte, Forderungen</td></tr><tr><td>Schulden</td><td style="text-align:left">Verbindlichkeiten, Rückstellungen, Steuerschulden</td></tr><tr><td>Eigenkapital</td><td style="text-align:left">gezeichnetes Kapital, Rücklagen</td></tr>
+<tr><td rowspan="2">Erfolgs&shy;rechnung</td><td>Ertrag</td><td style="text-align:left">Umsatzerlöse, Zinserträge</td></tr><tr><td>Aufwand</td><td style="text-align:left">Umsatzkosten, Zinsaufwand, Abschreibungen</td></tr></table>
+<p>Verbindung: Ertrag wirkt wie eine EK-Erhöhung, Aufwand wie eine EK-Minderung, Gewinn erhöht das EK.</p>
+<h3>Kontenarten</h3>
+<ul><li><b>Bestandskonten</b> (aus der Bilanz, mit Anfangsbestand): aktive (Aktivseite) und passive (Passivseite) Bestandskonten</li><li><b>Erfolgskonten</b> (Anfangsbestand immer 0): Aufwands- und Ertragskonten – Unterkonten des Eigenkapitals (auch für OCI)</li><li>„Gemischte“ Konten (z. B. gemischtes Warenkonto) enthalten Bestand und Erfolg</li></ul>
+<div class="box"><b>Merke – Soll an Haben</b>
+<table class="tb"><tr><th>Konto</th><th>Mehrung / Anfangsbestand</th><th>Minderung</th></tr>
+<tr><td>Aktivkonto (Vermögen)</td><td>Soll</td><td>Haben</td></tr><tr><td>Passivkonto (Schulden, EK)</td><td>Haben</td><td>Soll</td></tr>
+<tr><td>Aufwandskonto</td><td>Soll</td><td>Haben (Korrektur)</td></tr><tr><td>Ertragskonto</td><td>Haben</td><td>Soll (Korrektur)</td></tr></table>
+Merksatz: <b>Bilanzseite = Kontoseite</b> (Anfangsbestand), Mehrungen auf der Seite des Anfangsbestands.</div>
+<p>Soll = links („Debit“), Haben = rechts („Kredit“). Das ist reine Konvention.</p>
+<div class="box tip"><b>Kumulierte Abschreibungen</b> stehen im Kontenplan bei den Vermögenswerten, sind aber ein <b>Korrekturposten zur Aktivseite</b>: Zugänge werden im <b>Haben</b> gebucht (wie bei einem Passivkonto).</div>
+<h3>Kontenplan der Vorlesung (Auszug)</h3>
+<p class="small">Aktiv: Grundstücke, Gebäude, Betriebs- und Geschäftsausstattung, Maschinen, Fuhrpark, Kasse, Bank, Forderungen LuL, Zinsforderungen, Sonstige Forderungen, Vorräte (RHB, Fertigerzeugnisse, Handelswaren), Geleistete Anzahlungen, Versicherungs-/Mietvorauszahlungen, Vorsteuer.<br>
+Passiv: Gezeichnetes Kapital, Kapitalrücklagen, Neubewertungsrücklage, Gewinnrücklagen, Rückstellungen, Bankdarlehen, Schulden aus Anleihen, Verbindlichkeiten LuL, Zinsverbindlichkeiten, Lohnverbindlichkeiten, Erhaltene Anzahlungen, Umsatzsteuer.<br>
+Aufwand: Umsatzkosten, Abschreibungen, Gehälter, Löhne, Zinsaufwand, Instandhaltungs-, Energie-, Versicherungs-, Mietaufwand, Sonstige betriebliche Aufwendungen.<br>
+Ertrag: Umsatzerlöse, Sonstige betriebliche Erträge, Zinserträge, Ertrag aus Neubewertung.</p>`);
+
+/* ---------- 2.2 */
+EBT('e-vorfall', 12, '2.2', 'Geschäftsvorfälle & Bilanzveränderungen', T`
+<h3>Buchführung</h3>
+<p>Laufende, systematische, in Geld bewertete, <b>belegmäßige</b> Erfassung von Geschäftsvorfällen. Pflicht für Kaufleute nach HGB (GoB). Geschäftsjahr frei wählbar, meist das Kalenderjahr.</p>
+<h3>Vier Grundtypen</h3>
+<table class="tb"><tr><th>Typ</th><th>Was passiert?</th><th>Beispiel</th></tr>
+<tr><td>Aktivtausch</td><td style="text-align:left">Aktivposten ↑ und Aktivposten ↓</td><td style="text-align:left">Geld vom Bankkonto in die Kasse</td></tr>
+<tr><td>Passivtausch</td><td style="text-align:left">Passivposten ↑ und Passivposten ↓</td><td style="text-align:left">Kredit wird in Eigenkapital umgewandelt</td></tr>
+<tr><td>Bilanzverlängerung (Aktiv-Passiv-Mehrung)</td><td style="text-align:left">Aktiva ↑ und Passiva ↑</td><td style="text-align:left">Kreditaufnahme, Einlage</td></tr>
+<tr><td>Bilanzverkürzung (Aktiv-Passiv-Minderung)</td><td style="text-align:left">Aktiva ↓ und Passiva ↓</td><td style="text-align:left">Tilgung per Bank</td></tr></table>
+<p>Die Bilanzsumme ändert sich nur bei Verlängerung (+) und Verkürzung (−).</p>
+<div class="box tip"><b>Erfolgswirksame Vorfälle</b> lassen sich über das Eigenkapital einordnen: Zinsertrag per Bank = Aktiva ↑, EK ↑ → <b>Bilanzverlängerung</b>; Miete bar bezahlt = Aktiva ↓, EK ↓ → <b>Bilanzverkürzung</b>; Zinsaufwand noch nicht bezahlt = Schulden ↑, EK ↓ → <b>Passivtausch</b>.</div>
+${VL('Vorlesung 2 · Ventures UG', T`(1) Einlage 80.000 → Bilanzverlängerung (BS 80.000) · (2) Kredite 60.000 → Verlängerung (140.000) · (3) 10.000 von Bank in Kasse → Aktivtausch (140.000) · (4) 10.000 Fremd- in Eigenkapital → Passivtausch (140.000) · (5) Tilgung 10.000 per Bank → Bilanzverkürzung (<b>130.000</b>).`)}`);
+
+/* ---------- 2.3 */
+EBT('e-buchung', 12, '2.3', 'Buchungssätze', T`
+<h3>Doppelte Buchführung (Doppik)</h3>
+<ul><li>Jeder Vorfall betrifft mindestens <b>zwei Konten</b> – mindestens eins im Soll, eins im Haben, betragsgleich.</li><li><b>Keine Buchung ohne Beleg.</b></li><li>Schreibweise immer <b>„Soll an Haben“</b>: <i>Vorräte an Kasse, 1.000</i></li><li>Das <b>Grundbuch (Journal)</b> erfasst alle Buchungssätze chronologisch (lfd. Nr., Datum, Beleg) – vollständig, zeitgerecht, richtig und geordnet (§ 239 (2) HGB).</li></ul>
+<div class="box"><b>Im Soll:</b> Aktivkonto ↑, Passivkonto ↓, Aufwand, Ertragskorrektur<br><b>Im Haben:</b> Aktivkonto ↓, Passivkonto ↑, Ertrag, Aufwandskorrektur</div>
+<h3>Typische Buchungssätze</h3>
+<table class="tb"><tr><th>Vorfall</th><th>Buchungssatz</th></tr>
+<tr><td style="text-align:left">Kauf von Vorräten auf Ziel</td><td style="text-align:left">Vorräte an Verbindlichkeiten LuL</td></tr>
+<tr><td style="text-align:left">Kunde zahlt Rechnung per Bank</td><td style="text-align:left">Bank an Forderungen LuL</td></tr>
+<tr><td style="text-align:left">Miete bar bezahlt</td><td style="text-align:left">Mietaufwand an Kasse</td></tr>
+<tr><td style="text-align:left">Zinsen fällig, noch nicht gezahlt</td><td style="text-align:left">Zinsaufwand an Zinsverbindlichkeiten</td></tr>
+<tr><td style="text-align:left">Abschreibung einer Maschine</td><td style="text-align:left">Abschreibungen an Maschinen</td></tr>
+<tr><td style="text-align:left">Verbindlichkeit wird in Aktien getauscht</td><td style="text-align:left">Verbindlichkeiten an Gezeichnetes Kapital</td></tr></table>
+<h3>Verkauf von Handelswaren (zwei Buchungen)</h3>
+<p>Der Umsatz ist nicht der Gewinn – der Einstandswert wird als <b>Umsatzkosten</b> ausgebucht:</p>
+<div class="box">Kasse/Forderungen LuL <b>an</b> Umsatzerlöse (Verkaufspreis)<br>Umsatzkosten <b>an</b> Handelswaren/Vorräte (Einstandswert)</div>
+${VL('Webinar 1 · Aufgabe 12 (Skonto)', T`Waren mit Buchwert 25.000 für 40.000 an zwei Kunden je zur Hälfte. Kunde A zahlt sofort mit 3 % Skonto: <i>Bank 19.400 an Umsatzerlöse 19.400; Umsatzkosten 12.500 an Warenbestand 12.500</i>. Kunde B auf Ziel: <i>Forderungen LuL 20.000 an Umsatzerlöse 20.000; Umsatzkosten 12.500 an Warenbestand 12.500</i>. Nachkauf: <i>Warenbestand 22.500 an Verbindlichkeiten LuL 22.500</i>.`)}
+<h3>Verkauf einer Sachanlage</h3>
+<p>Buchwert ausbuchen, Differenz zum Erlös ist sonstiger betrieblicher Ertrag bzw. Aufwand:</p>
+${VL('Vorlesung 2 · L 3-8', T`<i>Bank 1.000 und sonstiger betrieblicher Aufwand 500 an Betriebs- und Geschäftsausstattung 1.500</i> = Verkauf einer Anlage mit Buchwert 1.500 für 1.000.`)}
+<h3>Aus Sicht einer Bank</h3>
+<p>Kundeneinlage: <i>Zahlungsmittel an Verbindlichkeiten ggü. Kunden</i> (Bilanzverlängerung). Kredit an Kunden: <i>Forderungen ggü. Kunden an Zahlungsmittel</i> (Aktivtausch). Guthaben der Kunden sind für die Bank Schulden.</p>`);
+
+/* ---------- 2.4 */
+EBT('e-ust', 12, '2.4', 'Umsatzsteuer & Ertragsteuern', T`
+<h3>Steuerbegriff (§ 3 (1) AO)</h3>
+<p>Geldleistungen <b>ohne Gegenleistung</b>, hoheitlich auferlegt, zur Erzielung von Einnahmen, ohne Bindung an bestimmte Ausgaben. <b>Keine</b> Steuern: Gebühren, Beiträge, Sonderabgaben.</p>
+<p>Steuern auf Einkommen/Vermögen: ESt, KSt, GewSt (+SolZ, KiSt), ErbSt, GrSt. Steuern auf die Verwendung: USt, Verkehr- und Verbrauchsteuern. Für Unternehmen besonders relevant: ESt/KSt, GewSt, USt.</p>
+<h3>Maßgeblichkeit</h3>
+<p>Die Steuerbilanz knüpft an den HGB-Einzelabschluss an (§ 5 (1) EStG) – mit steuerlichen Sonderregeln. Seit dem BilMoG gibt es keine umgekehrte Maßgeblichkeit mehr: steuerliche Wahlrechte (z. B. degressive AfA) müssen nicht in die Handelsbilanz übernommen werden.</p>
+<h3>Latente Steuern</h3>
+<p>Weichen Handels- und Steuerbilanz voneinander ab, entsteht eine <b>temporäre Differenz</b>. Latente Steuer = Differenz × Steuersatz.</p>
+<table class="tb"><tr><th>Vermögenswert</th><th>Folge</th></tr><tr><td>Buchwert HGB/IFRS <b>&lt;</b> Steuerbuchwert</td><td><b>aktive</b> latente Steuer (künftig mehr steuerliche Abschreibung)</td></tr><tr><td>Buchwert HGB/IFRS <b>&gt;</b> Steuerbuchwert</td><td><b>passive</b> latente Steuer</td></tr></table>
+${VL('Selbstlerneinheit Steuern', T`AK 100, HGB 5 Jahre → Buchwert nach Jahr 1: 80; Steuer 10 Jahre → 90. Differenz 10, bei 30 % → <b>aktive</b> Steuerlatenz 3.`)}
+${VL('Webinar 1 · Aufgabe 17', T`AK 100, Handelsbilanz linear 5 Jahre → 80; Steuerbilanz degressiv 25 % → 75. Differenz 5 → <b>passive</b> latente Steuern.`)}
+<h3>Umsatzsteuer</h3>
+<ul><li>Getragen vom <b>Endverbraucher</b> (Steuerdestinatar), abgeführt von den Unternehmen auf jeder Stufe – besteuert wird der Mehrwert. Regelsatz 19 %, ermäßigt 7 %.</li>
+<li>Erhaltene USt ist <b>kein Umsatz</b>, sondern eine <b>Verbindlichkeit</b> ggü. dem Finanzamt (Konto Umsatzsteuer, passiv).</li><li>Gezahlte USt beim Einkauf = <b>Vorsteuer</b>, eine Forderung ggü. dem Finanzamt (aktiv).</li></ul>
+\[\text{Netto} = \frac{\text{Brutto}}{1{,}19}\qquad \text{Zahllast} = \text{Umsatzsteuer} - \text{Vorsteuer}\]
+${VL('Webinar 1 · Aufgabe 13', T`Einkauf PKW netto 15.000: <i>Handelsware 15.000, Vorsteuer 2.850 an Bank 17.850</i>.<br>Verkauf für 20.000 brutto: netto 16.806,72, USt 3.193,28: <i>Kasse 20.000, Umsatzkosten 15.000 an Umsatzerlöse 16.806,72, Handelsware 15.000, Umsatzsteuer 3.193,28</i>.<br>Abrechnung: <i>Umsatzsteuer 3.193,28 an Vorsteuer 2.850, Verbindlichkeit ggü. Finanzamt 343,28</i>; Zahlung: <i>Verbindlichkeit ggü. Finanzamt an Bank 343,28</i>.`)}
+${VL('Selbstlerneinheit · Wertschöpfungskette', T`Förster → Sägewerk 150 netto, Sägewerk → Schreinerei 300, Schreinerei → Endverbraucher 400. Abzuführen: Förster 28,50 · Sägewerk 57 − 28,50 = 28,50 · Schreinerei 76 − 57 = 19 · Summe 76 = 19 % von 400.`)}`);
+
+/* ---------- 2.5 */
+EBT('e-abschl', 12, '2.5', 'Abgrenzung & Kontenabschluss', T`
+<h3>Ablauf des Jahresabschlusses</h3>
+<ol><li><b>Eröffnung:</b> Anfangsbestände über das Eröffnungsbilanzkonto (EBK) auf die Bestandskonten (Erfolgskonten starten bei 0)</li><li>Laufende Buchungen</li>
+<li><b>Summenbilanz:</b> Soll- und Habenseite jedes Kontos summieren</li><li><b>Saldieren:</b> Differenz auf der Seite mit der kleineren Summe eintragen → unangepasste Saldenbilanz</li><li><b>Anpassungen</b> (Abschreibungen, Abgrenzungen, Inventur, Fehlerkorrekturen) → angepasste Saldenbilanz</li>
+<li><b>Erfolgskonten</b> zuerst über das <b>GuV-Konto</b> abschließen, dessen Saldo aufs <b>Eigenkapital</b></li><li><b>Bestandskonten</b> über das <b>Schlussbilanzkonto (SBK)</b> abschließen</li></ol>
+<table class="tb"><tr><th>Konto</th><th>Saldo steht …</th><th>Abschlussbuchung</th></tr>
+<tr><td>Aktivkonto</td><td>im Haben</td><td>SBK an Aktivkonto</td></tr><tr><td>Passivkonto</td><td>im Soll</td><td>Passivkonto an SBK</td></tr>
+<tr><td>Aufwandskonto</td><td>im Haben</td><td>GuV-Konto an Aufwandskonto</td></tr><tr><td>Ertragskonto</td><td>im Soll</td><td>Ertragskonto an GuV-Konto</td></tr>
+<tr><td>GuV-Konto (Gewinn)</td><td>im Soll</td><td>GuV-Konto an Eigenkapital</td></tr><tr><td>GuV-Konto (Verlust)</td><td>im Haben</td><td>Eigenkapital an GuV-Konto</td></tr></table>
+${VL('Webinar 1 · Aufgabe 16', T`Kasse: Soll 700 + 150 + 850 + 80 … = 2.050, Haben 450 → Saldo <b>1.600</b> im Haben; <i>SBK an Kasse 1.600</i>.`)}
+<h3>Periodenabgrenzung</h3>
+<p>Aufwand und Ertrag gehören in die Periode, in der sie wirtschaftlich entstehen – nicht in die Periode der Zahlung.</p>
+<ul><li><b>ARAP</b> (aktiver Rechnungsabgrenzungsposten): Wir haben <b>im Voraus bezahlt</b> (Versicherung, Miete) – Aufwand des Folgejahres.</li><li><b>PRAP</b> (passiver RAP; IFRS 15: Vertragsverbindlichkeit): Wir haben <b>im Voraus Geld erhalten</b> – Ertrag des Folgejahres.</li></ul>
+${VL('Selbstlerneinheit · Versicherung', T`Am 1.9. Jahresprämie 12.000 per Bank. 4 Monate gehören ins laufende Jahr (4.000), 8 Monate ins Folgejahr (8.000).<br>Alternative 1: <i>Versicherungsaufwand an Bank 12.000</i>, am 31.12. <i>ARAP an Versicherungsaufwand 8.000</i>.<br>Alternative 2: <i>ARAP an Bank 12.000</i>, am 31.12. <i>Versicherungsaufwand an ARAP 4.000</i>.`)}
+${VL('Webinar 1 · Aufgabe 14', T`Abo ab 1.8. für 12 Monate, 63.000 im Voraus. Ertrag lfd. Jahr 5/12 = 26.250, abzugrenzen 7/12 = 36.750. <i>Bank an Umsatzerlöse 63.000</i>, am 31.12. <i>Umsatzerlöse an PRAP 36.750</i>.`)}
+${VL('Selbstlerneinheit · Kundenanzahlung', T`Vorauszahlung 750 am 22.12., Lieferung am 5.1.: <i>Bank an Verbindlichkeit/PRAP 750</i>, am 5.1. <i>Verbindlichkeit/PRAP an Umsatzerlöse 750</i>.`)}`);
+
+/* ---------------------------------------------------------------- Geschäftsvorfälle (Vorlage für viele Aufgaben) */
+/* jede Vorlage: { t: Text, s: [[Konto, Betrag]], h: [...], x: Ablenker, typ: 'AT'|'PT'|'BV'|'BK'|null } */
+const rA = (a, b, st = 100) => RS(a, b, st);
+const GVT = [
+  () => { const x = rA(500, 20000); return { t: `Kauf von Vorräten für ${E(x)} gegen Barzahlung.`, s: [['Vorräte', x]], h: [['Kasse', x]], x: ['Verbindlichkeiten LuL ' + A(x), 'Umsatzkosten ' + A(x)], typ: 'AT' }; },
+  () => { const x = rA(1000, 30000); return { t: `Kauf von Vorräten für ${E(x)} auf Ziel.`, s: [['Vorräte', x]], h: [['Verbindlichkeiten LuL', x]], x: ['Kasse ' + A(x), 'Forderungen LuL ' + A(x)], typ: 'BV' }; },
+  () => { const x = rA(10000, 200000, 1000); return { t: `Das Unternehmen nimmt ein Bankdarlehen über ${E(x)} auf, der Betrag wird dem Bankkonto gutgeschrieben.`, s: [['Bank', x]], h: [['Bankdarlehen', x]], x: ['Forderungen LuL ' + A(x), 'Zinserträge ' + A(x)], typ: 'BV' }; },
+  () => { const x = rA(500, 20000); return { t: `Eine Verbindlichkeit aus Lieferungen und Leistungen über ${E(x)} wird per Banküberweisung beglichen.`, s: [['Verbindlichkeiten LuL', x]], h: [['Bank', x]], x: ['Forderungen LuL ' + A(x), 'Kasse ' + A(x)], typ: 'BK' }; },
+  () => { const x = rA(500, 3000, 50); return { t: `Kauf eines Notebooks (Betriebs- und Geschäftsausstattung) für ${E(x)} in bar.`, s: [['Betriebs- und Geschäftsausstattung', x]], h: [['Kasse', x]], x: ['Sonstige betriebliche Aufwendungen ' + A(x), 'Vorräte ' + A(x)], typ: 'AT' }; },
+  () => { const x = rA(10000, 500000, 1000); return { t: `Ein Lieferant wandelt seine Forderung aus Lieferungen und Leistungen über ${E(x)} in ein langfristiges Darlehen um.`, s: [['Verbindlichkeiten LuL', x]], h: [['Bankdarlehen', x]], x: ['Forderungen LuL ' + A(x), 'Bank ' + A(x)], typ: 'PT' }; },
+  () => { const x = rA(1000, 50000, 1000); return { t: `Eine Verbindlichkeit aus Lieferungen und Leistungen über ${E(x)} wird durch die Ausgabe neuer Aktien beglichen.`, s: [['Verbindlichkeiten LuL', x]], h: [['Gezeichnetes Kapital', x]], x: ['Bank ' + A(x), 'Umsatzerlöse ' + A(x)], typ: 'PT' }; },
+  () => { const x = rA(5000, 100000, 1000); return { t: `Die Eigentümerin leistet eine Bareinlage von ${E(x)}.`, s: [['Kasse', x]], h: [['Gezeichnetes Kapital', x]], x: ['Bankdarlehen ' + A(x), 'Umsatzerlöse ' + A(x)], typ: 'BV' }; },
+  () => { const x = rA(50, 2000, 10); return { t: `Das Unternehmen erhält eine Bankgutschrift über Zinserträge von ${E(x)}.`, s: [['Bank', x]], h: [['Zinserträge', x]], x: ['Zinsaufwand ' + A(x), 'Bankdarlehen ' + A(x)], typ: 'BV' }; },
+  () => { const x = rA(500, 5000, 50); return { t: `Die Miete für die Büroräume dieses Monats (${E(x)}) wird bar bezahlt.`, s: [['Mietaufwand', x]], h: [['Kasse', x]], x: ['Mietvorauszahlungen ' + A(x), 'Verbindlichkeiten LuL ' + A(x)], typ: 'BK' }; },
+  () => { const x = rA(1000, 8000, 50); return { t: `Barzahlung von Löhnen in Höhe von ${E(x)}.`, s: [['Löhne', x]], h: [['Kasse', x]], x: ['Lohnverbindlichkeiten ' + A(x), 'Umsatzkosten ' + A(x)], typ: 'BK' }; },
+  () => { const x = rA(500, 30000); return { t: `Ein Kunde begleicht seine offene Rechnung über ${E(x)} per Banküberweisung (aus Sicht des Gläubigers).`, s: [['Bank', x]], h: [['Forderungen LuL', x]], x: ['Umsatzerlöse ' + A(x), 'Verbindlichkeiten LuL ' + A(x)], typ: 'AT' }; },
+  () => { const x = rA(5000, 80000, 500); return { t: `Kauf einer gebrauchten Maschine für ${E(x)} auf Ziel.`, s: [['Maschinen', x]], h: [['Verbindlichkeiten LuL', x]], x: ['Kasse ' + A(x), 'Bankdarlehen ' + A(x)], typ: 'BV' }; },
+  () => { const g = rA(10000, 60000, 1000), b = rA(2000, g - 2000, 1000); return { t: `Kauf einer Maschine im Wert von ${E(g)}: ${E(b)} werden sofort bar bezahlt, für den Rest wird ein Zahlungsziel von 30 Tagen vereinbart.`, s: [['Maschinen', g]], h: [['Kasse', b], ['Verbindlichkeiten LuL', g - b]], x: ['Kasse ' + A(g), 'Verbindlichkeiten LuL ' + A(g)], typ: null }; },
+  () => { const g = rA(1000, 20000, 200); return { t: `Ein Lieferant liefert Handelswaren für ${E(g)}, die Hälfte wird bar bezahlt, der Rest später.`, s: [['Handelswaren', g]], h: [['Kasse', g / 2], ['Verbindlichkeiten LuL', g / 2]], x: ['Umsatzkosten ' + A(g), 'Kasse ' + A(g)], typ: null }; },
+  () => { const c = rA(500, 20000), v = c + rA(100, Math.max(200, c), 100); return { t: `Barverkauf von Handelswaren für ${E(v)}, die zu ${E(c)} beschafft wurden.`, s: [['Kasse', v], ['Umsatzkosten', c]], h: [['Umsatzerlöse', v], ['Handelswaren', c]], x: ['Handelswaren ' + A(v), 'Umsatzerlöse ' + A(c)], typ: null }; },
+  () => { const c = rA(2000, 40000, 500), v = c + rA(500, Math.max(1000, c), 500); return { t: `Verkauf von Handelswaren im Wert von ${E(c)} zu ${E(v)} auf Ziel.`, s: [['Forderungen LuL', v], ['Umsatzkosten', c]], h: [['Umsatzerlöse', v], ['Handelswaren', c]], x: ['Verbindlichkeiten LuL ' + A(v), 'Kasse ' + A(v)], typ: null }; },
+  () => { const nd = pick([4, 5, 8, 10]), ak = nd * rA(1000, 20000, 1000), x = ak / nd; return { t: `Eine Maschine wurde Anfang des Jahres für ${E(ak)} beschafft. Sie wird ${nd} Jahre genutzt und linear abgeschrieben. Buche die Abschreibung des ersten Jahres.`, s: [['Abschreibungen', x]], h: [['Maschinen', x]], x: ['Abschreibungen ' + A(ak), 'Maschinen ' + A(ak), 'Kasse ' + A(x)], typ: 'BK' }; },
+  () => { const bw = rA(2000, 80000, 500), p = bw - rA(100, Math.floor(bw / 2), 100); return { t: `Verkauf einer Betriebs- und Geschäftsausstattung mit Buchwert ${E(bw)} für ${E(p)} in bar.`, s: [['Kasse', p], ['Sonstige betriebliche Aufwendungen', bw - p]], h: [['Betriebs- und Geschäftsausstattung', bw]], x: ['Umsatzerlöse ' + A(p), 'Betriebs- und Geschäftsausstattung ' + A(p), 'Sonstige betriebliche Erträge ' + A(bw - p)], typ: null }; },
+  () => { const bw = rA(2000, 60000, 500), p = bw + rA(100, Math.floor(bw / 2), 100); return { t: `Verkauf einer Betriebs- und Geschäftsausstattung mit Buchwert ${E(bw)} für ${E(p)} per Banküberweisung.`, s: [['Bank', p]], h: [['Betriebs- und Geschäftsausstattung', bw], ['Sonstige betriebliche Erträge', p - bw]], x: ['Umsatzerlöse ' + A(p), 'Betriebs- und Geschäftsausstattung ' + A(p), 'Sonstige betriebliche Aufwendungen ' + A(p - bw)], typ: null }; },
+  () => { const x = rA(200, 8000, 50); return { t: `Für das in Anspruch genommene Darlehen sind Zinsen von ${E(x)} entstanden, die erst im nächsten Monat gezahlt werden.`, s: [['Zinsaufwand', x]], h: [['Zinsverbindlichkeiten', x]], x: ['Bank ' + A(x), 'Zinserträge ' + A(x)], typ: 'PT' }; },
+  () => { const x = rA(500, 6000, 50); return { t: `Das Unternehmen vermietet eine Halle. Die Miete der Periode (${E(x)}) ist verdient, wurde aber noch nicht gezahlt.`, s: [['Sonstige Forderungen', x]], h: [['Sonstige betriebliche Erträge', x]], x: ['Bank ' + A(x), 'Mietaufwand ' + A(x)], typ: 'BV' }; },
+  () => { const x = rA(5000, 100000, 1000); return { t: `Einbehaltene Gewinne von ${E(x)} werden per Bank an die Eigentümer ausgeschüttet.`, s: [['Gewinnrücklagen', x]], h: [['Bank', x]], x: ['Sonstige betriebliche Aufwendungen ' + A(x), 'Gezeichnetes Kapital ' + A(x)], typ: 'BK' }; },
+  () => { const x = rA(1000, 20000, 500); return { t: `${E(x)} werden vom Bankkonto abgehoben und in die Kasse gelegt.`, s: [['Kasse', x]], h: [['Bank', x]], x: ['Bankdarlehen ' + A(x), 'Forderungen LuL ' + A(x)], typ: 'AT' }; },
+  () => { const x = rA(500, 10000, 100); return { t: `Ein Kunde leistet per Überweisung eine Anzahlung von ${E(x)} für noch zu liefernde Waren.`, s: [['Bank', x]], h: [['Erhaltene Anzahlungen', x]], x: ['Umsatzerlöse ' + A(x), 'Forderungen LuL ' + A(x)], typ: 'BV' }; },
+  () => { const x = rA(300, 3000, 50); return { t: `Der Versicherungsbeitrag für das <b>Folgejahr</b> (${E(x)}) wird bereits jetzt bar bezahlt.`, s: [['Versicherungsvorauszahlungen', x]], h: [['Kasse', x]], x: ['Versicherungsaufwand ' + A(x), 'Verbindlichkeiten LuL ' + A(x)], typ: 'AT' }; },
+  () => { const x = rA(200, 5000, 50); return { t: `Eine Reparatur an der Produktionshalle (${E(x)}) wird per Bank bezahlt.`, s: [['Instandhaltungsaufwand', x]], h: [['Bank', x]], x: ['Gebäude ' + A(x), 'Verbindlichkeiten LuL ' + A(x)], typ: 'BK' }; },
+  () => { const x = rA(200, 5000, 50); return { t: `Die Stromrechnung des Monats über ${E(x)} geht ein und wird später bezahlt.`, s: [['Energieaufwand', x]], h: [['Verbindlichkeiten LuL', x]], x: ['Bank ' + A(x), 'Vorräte ' + A(x)], typ: 'PT' }; },
+  () => { const x = rA(500, 10000, 1); return { t: `<b>Aus Sicht der Bank:</b> Kunde A zahlt ${E(x)} bar auf sein Konto ein.`, s: [['Zahlungsmittel', x]], h: [['Verbindlichkeiten ggü. Kunden', x]], x: ['Forderungen ggü. Kunden ' + A(x), 'Zinserträge ' + A(x)], typ: 'BV' }; },
+  () => { const x = rA(2000, 40000, 1000); return { t: `<b>Aus Sicht der Bank:</b> Kunde B nimmt einen Autokredit über ${E(x)} auf und hebt den Betrag bar ab.`, s: [['Forderungen ggü. Kunden', x]], h: [['Zahlungsmittel', x]], x: ['Verbindlichkeiten ggü. Kunden ' + A(x), 'Zinsaufwand ' + A(x)], typ: 'AT' }; },
+  () => { const x = rA(5000, 100000, 1000); return { t: `Ein Bankdarlehen über ${E(x)} wird per Überweisung getilgt.`, s: [['Bankdarlehen', x]], h: [['Bank', x]], x: ['Zinsaufwand ' + A(x), 'Kasse ' + A(x)], typ: 'BK' }; },
+  () => { const n = rA(1000, 20000, 1000), x = n * pick([1, 2, 5]); return { t: `Kapitalerhöhung: ${A(n)} neue Aktien zum Nennwert von ${E(x / n)} werden ausgegeben, das Geld geht auf dem Bankkonto ein.`, s: [['Bank', x]], h: [['Gezeichnetes Kapital', x]], x: ['Bankdarlehen ' + A(x), 'Umsatzerlöse ' + A(x)], typ: 'BV' }; },
+  () => { const x = rA(2000, 30000, 100); return { t: `Die Gehälter des Monats (${E(x)}) werden per Bank überwiesen.`, s: [['Gehälter', x]], h: [['Bank', x]], x: ['Lohnverbindlichkeiten ' + A(x), 'Kasse ' + A(x)], typ: 'BK' }; },
+  () => { const x = rA(50000, 500000, 5000); return { t: `Kauf eines unbebauten Grundstücks für ${E(x)} per Banküberweisung.`, s: [['Grundstücke', x]], h: [['Bank', x]], x: ['Gebäude ' + A(x), 'Bankdarlehen ' + A(x)], typ: 'AT' }; },
+  () => { const x = rA(10000, 100000, 1000); return { t: `Ein Darlehen über ${E(x)} wird in Eigenkapital umgewandelt („stille Einlage“).`, s: [['Bankdarlehen', x]], h: [['Gezeichnetes Kapital', x]], x: ['Bank ' + A(x), 'Zinsaufwand ' + A(x)], typ: 'PT' }; }
+];
+const TYPN = { AT: 'Aktivtausch', PT: 'Passivtausch', BV: 'Bilanzverlängerung (Aktiv-Passiv-Mehrung)', BK: 'Bilanzverkürzung (Aktiv-Passiv-Minderung)' };
+
+/* ---------------------------------------------------------------- Aufgaben Kapitel 1 */
+MCQ3('zweckmc', 'e-zweck', 'Verständnis: Zwecke & Abschlusstypen', [
+  ['Welche Funktion steht beim <b>Konzernabschluss</b> im Vordergrund?', 'Informationsfunktion', ['Zahlungsbemessungsfunktion', 'Steuerbemessung', 'Ausschüttungssperre']],
+  ['Welcher Abschluss dient nach deutschem Recht der Bemessung von Steuern und Dividenden?', 'der Einzelabschluss nach HGB', ['der Konzernabschluss nach IFRS', 'der Konzernabschluss nach HGB', 'der Lagebericht']],
+  ['Was versteht man unter „Stewardship“?', 'Rechenschaft darüber, wie das Management mit den anvertrauten Ressourcen umgegangen ist', ['die Pflicht zur Prüfung durch einen Wirtschaftsprüfer', 'die Bemessung der Steuern', 'die Gliederung der Bilanz']],
+  ['Ist Stewardship nach dem IASB-Rahmenkonzept ein eigenständiger Rechnungszweck?', 'Nein, sie ist Teil der Informationsfunktion (Decision Usefulness)', ['Ja, gleichrangig mit der Informationsfunktion', 'Ja, sie ersetzt die Zahlungsbemessung', 'Nur nach HGB']],
+  ['Was besagt das Maßgeblichkeitsprinzip (§ 5 (1) EStG)?', 'Die steuerliche Gewinnermittlung knüpft an den handelsrechtlichen Einzelabschluss an', ['Der IFRS-Konzernabschluss ist maßgeblich für die Steuer', 'Die Steuerbilanz bestimmt die Handelsbilanz', 'Der Lagebericht ist maßgeblich für Dividenden']],
+  ['Eine GmbH finanziert sich über an einem geregelten EU-Markt gelistete <b>Anleihen</b>. Was gilt für ihren Konzernabschluss?', 'IFRS-Pflicht – es reicht, dass Wertpapiere gelistet sind', ['Wahlrecht, weil keine Aktien gelistet sind', 'HGB-Pflicht, IFRS verboten', 'gar kein Konzernabschluss nötig']],
+  ['Eine AG, deren Anteile zu 100 % dem Geschäftsführer gehören (keine Wertpapiere gelistet), erstellt einen Konzernabschluss. Was gilt?', 'IFRS-Wahlrecht (§ 315e (3) HGB)', ['IFRS-Pflicht wegen der Rechtsform AG', 'IFRS verboten', 'kein Konzernabschluss zulässig']],
+  ['Kann ein freiwilliger IFRS-Einzelabschluss den HGB-Jahresabschluss ersetzen?', 'Nein, der HGB-Einzelabschluss bleibt für Ausschüttung und Steuer erforderlich', ['Ja, immer', 'Ja, bei kapitalmarktorientierten Unternehmen', 'Ja, wenn der Aufsichtsrat zustimmt']],
+  ['Wie wird die 100%-Beteiligung der A AG an der B GmbH im <b>Konzernabschluss</b> abgebildet?', 'Beteiligung wird eliminiert, stattdessen gehen alle Vermögenswerte und Schulden der B GmbH ein', ['als einzelner Vermögenswert „Beteiligung“', 'gar nicht', 'nur im Anhang']],
+  ['Wie wird dieselbe Beteiligung im <b>Einzelabschluss</b> der A AG gezeigt?', 'als Beteiligung (ein Vermögenswert), ohne die einzelnen Posten der B GmbH', ['mit allen Vermögenswerten und Schulden der B GmbH', 'gar nicht', 'als Eigenkapital']],
+  ['Bis wann muss der Jahresabschluss einer Kapitalgesellschaft aufgestellt sein?', 'innerhalb von 3 Monaten nach dem Bilanzstichtag', ['innerhalb von 5 Monaten', 'innerhalb von 12 Monaten', 'bis zur Hauptversammlung']],
+  ['Bis wann muss der Konzernabschluss aufgestellt sein?', 'innerhalb von 5 Monaten', ['innerhalb von 3 Monaten', 'innerhalb von 6 Wochen', 'innerhalb von 12 Monaten']],
+  ['Wer stellt den Jahresabschluss einer AG auf und trägt dafür die Verantwortung?', 'der Vorstand (als Kollektiv)', ['der Aufsichtsrat', 'der Abschlussprüfer', 'die Hauptversammlung']],
+  ['Wie wird der Jahresabschluss einer AG im Regelfall festgestellt?', 'durch Billigung des Aufsichtsrats (§ 172 AktG)', ['durch den Abschlussprüfer', 'durch die BaFin', 'durch den Vorstand allein']],
+  ['Welches bilanzpolitische Ziel ist bei einem geplanten <b>Börsengang</b> typisch?', 'Gewinnmaximierung', ['Gewinnminimierung', 'Gewinnglättung', 'Steuerminimierung']],
+  ['Ein Unternehmen möchte möglichst wenig Steuern zahlen. Welches bilanzpolitische Ziel passt?', 'Gewinnminimierung', ['Gewinnmaximierung', 'Target Beating', 'Gewinnglättung']],
+  ['Was meint „taking a bath“ (Big Bath)?', 'bewusst hohen Verlust ausweisen, z. B. beim Antritt eines neuen CEO', ['Gewinne gleichmäßig verteilen', 'knapp die eigene Prognose übertreffen', 'Bilanzsumme verkürzen']],
+  ['Welches Ziel verfolgt „target beating“?', 'die eigene Prognose / Erwartung knapp übertreffen', ['Steuern minimieren', 'Verluste verstecken', 'Stabilität signalisieren']],
+  ['Was ermöglicht Bilanzpolitik?', 'Wahlrechte und Ermessensspielräume, z. B. bei der Nutzungsdauer', ['nur Fehler in der Buchführung', 'ausschließlich Betrug', 'die Kapitalflussrechnung']],
+  ['Welches Regelwerk ist eher auf neutrale Information und Zeitwerte ausgerichtet?', 'IFRS', ['HGB', 'EStG', 'AO']],
+  ['Welches Regelwerk ist eher vorsichtig und auf Gläubigerschutz ausgerichtet?', 'HGB', ['IFRS', 'ESRS', 'IFRIC']],
+  ['Wodurch wird die Einhaltung der Rechnungslegungsregeln überwacht (Enforcement)?', 'Abschlussprüfung durch Wirtschaftsprüfer und Bilanzkontrolle durch die BaFin', ['nur durch den Vorstand', 'durch das Finanzamt allein', 'gar nicht']],
+  ['Wer muss nach § 242 HGB einen Einzelabschluss erstellen?', 'jeder Kaufmann (auch Formkaufleute wie AG und GmbH)', ['nur börsennotierte Unternehmen', 'nur Konzerne', 'nur Banken']]
+]);
+G3('bilgl', 'e-bilanz', 'Bilanzgleichung: fehlende Werte', () => {
+  const VL = rA(300, 3000, 1), VK = rA(200, 2000, 1), BS = VL + VK, SL = rA(100, Math.floor(BS * 0.4), 1), SK = rA(100, Math.floor(BS * 0.35), 1), EK = BS - SL - SK;
+  const all = { VL, VK, BS, SL, SK, EK }, lab = { VL: 'langfristiges Vermögen \\(V_L\\)', VK: 'kurzfristiges Vermögen \\(V_K\\)', BS: 'Bilanzsumme', SL: 'langfristige Schulden \\(S_L\\)', SK: 'kurzfristige Schulden \\(S_K\\)', EK: 'Eigenkapital \\(EK\\)' };
+  const v = pick([['EK', 'BS'], ['VK', 'EK'], ['SK', 'VL'], ['BS', 'SL'], ['VL', 'SK'], ['EK', 'VL']]);
+  const g = Object.keys(all).filter(k => !v.includes(k));
+  const rows = Object.keys(all).map(k => `<tr><td style="text-align:left">${lab[k]}</td><td>${v.includes(k) ? '?' : g.includes(k) ? A(all[k]) : '–'}</td></tr>`).join('');
+  const how = { VL: 'Bilanzsumme − \\(V_K\\)', VK: 'Bilanzsumme − \\(V_L\\)', BS: '\\(V_K + V_L\\) bzw. \\(EK + S_K + S_L\\)', SL: 'Bilanzsumme − EK − \\(S_K\\)', SK: 'Bilanzsumme − EK − \\(S_L\\)', EK: 'Bilanzsumme − \\(S_K\\) − \\(S_L\\)' };
+  return {
+    q: T`Ermittle mit der Bilanzgleichung die fehlenden Werte (in Mio. €).<table class="tb">${rows}</table>`,
+    fields: v.map(k => num(lab[k] + ' =', all[k], 0)),
+    sol: T`\(V_K + V_L = EK + S_K + S_L\): ${v.map(k => `${lab[k]} = ${how[k]} = <b>${A(all[k])}</b>`).join('; ')}. Bilanzsumme ${A(BS)}.`,
+    steps: (v.includes('BS') ? ['BS'] : []).concat(v.filter(k => k !== 'BS')).map(k => S(lab[k].replace(/\\\(|\\\)/g, ''), '', [num(lab[k] + ' =', all[k], 0)], how[k]))
+  };
+}, { st: true, nv: 6 });
+G3('ekquote', 'e-bilanz', 'Eigenkapitalquote', () => {
+  const BS = rA(1000, 900000, 1), SL = Math.round(BS * R(15, 45) / 100), SK = Math.round(BS * R(15, 45) / 100), EK = BS - SL - SK, q = EK / BS;
+  return {
+    q: T`Ein Unternehmen weist eine Bilanzsumme von ${A(BS)} Mio. € aus, langfristige Schulden ${A(SL)} Mio. € und kurzfristige Schulden ${A(SK)} Mio. €. Berechne das Eigenkapital und die Eigenkapitalquote.`,
+    fields: [num('Eigenkapital =', EK, 0, 'Mio. €'), num('EK-Quote =', q * 100, 2, '%')],
+    sol: T`\(EK = ${A(BS)} - ${A(SL)} - ${A(SK)} = ${A(EK)}\); EK-Quote \(= \frac{EK}{\text{Bilanzsumme}} = \frac{${A(EK)}}{${A(BS)}} = ${pt(q)}\). Achtung: nicht umgekehrt!`,
+    steps: [S('Eigenkapital als Residualgröße', T`EK = \text{Bilanzsumme} - S_L - S_K`, [num('Eigenkapital =', EK, 0, 'Mio. €')], ''), S('Quote', T`\frac{EK}{\text{Bilanzsumme}}`, [num('EK-Quote =', q * 100, 2, '%')], T`\(\frac{${A(EK)}}{${A(BS)}}\)`)]
+  };
+}, { st: true });
+const FRIST = [['Sachanlagen (Produktionshalle)', 'Aktiva · langfristig'], ['Patente und Software', 'Aktiva · langfristig'], ['Goodwill', 'Aktiva · langfristig'], ['Vorräte (Handelswaren)', 'Aktiva · kurzfristig'], ['Forderungen aus LuL (Zahlungsziel 30 Tage)', 'Aktiva · kurzfristig'], ['Zahlungsmittel', 'Aktiva · kurzfristig'], ['Aktien, die zu Handelszwecken gehalten werden', 'Aktiva · kurzfristig'],
+  ['Anleihe des Unternehmens, Restlaufzeit 7 Jahre', 'Passiva · langfristige Schulden'], ['Pensionsrückstellungen', 'Passiva · langfristige Schulden'], ['Verbindlichkeiten aus LuL', 'Passiva · kurzfristige Schulden'], ['Darlehen, Restlaufzeit 6 Monate', 'Passiva · kurzfristige Schulden'], ['Gezeichnetes Kapital', 'Passiva · Eigenkapital'], ['Gewinnrücklagen', 'Passiva · Eigenkapital'], ['Kapitalrücklage', 'Passiva · Eigenkapital'], ['Lohnverbindlichkeiten', 'Passiva · kurzfristige Schulden'], ['Langfristig vermietete Fahrzeuge (Leasinggeschäft)', 'Aktiva · langfristig']];
+G3('fristig', 'e-bilanz', 'Bilanzposten einordnen', () => {
+  const [it, r] = pick(FRIST), opts = ['Aktiva · langfristig', 'Aktiva · kurzfristig', 'Passiva · langfristige Schulden', 'Passiva · kurzfristige Schulden', 'Passiva · Eigenkapital'];
+  return { q: T`Wo steht der Posten <b>${it}</b> in der Bilanz?`, fields: [mc('', r, shuffle(opts.filter(o => o !== r)).slice(0, 3))], sol: 'Langfristig, wenn nicht innerhalb von 12 Monaten bzw. des Geschäftszyklus realisiert/erfüllt und nicht zu Handelszwecken gehalten.' };
+}, { mc: true, nv: FRIST.length });
+MCQ3('bilanzmc', 'e-bilanz', 'Verständnis: Bilanz', [
+  ['Was zeigt die Aktivseite der Bilanz?', 'die Investitionen in Vermögenswerte (Mittelverwendung)', ['die Finanzierung (Mittelherkunft)', 'Erträge und Aufwendungen', 'die Zahlungsströme']],
+  ['Was unterscheidet Eigenkapital von Schulden?', 'Mit Eigenkapital ist kein Rückzahlungsanspruch verbunden', ['Eigenkapital ist immer kurzfristig', 'Schulden stehen auf der Aktivseite', 'Eigenkapital wird verzinst, Schulden nicht']],
+  ['Warum heißt das Eigenkapital auch Reinvermögen?', 'Es bleibt übrig, wenn vom Vermögen alle Schulden abgezogen werden', ['Es besteht nur aus Bargeld', 'Es ist frei von Steuern', 'Es wird nie ausgeschüttet']],
+  ['Ab wann ist ein Vermögenswert in der Regel langfristig?', 'wenn er nicht innerhalb von 12 Monaten bzw. des Geschäftszyklus realisiert wird', ['ab einem Wert von 10.000 €', 'wenn er abgeschrieben wird', 'wenn er gekauft wurde']],
+  ['Schreiben die IFRS ein festes Bilanzgliederungsschema vor?', 'Nein, nur Mindestposten (IAS 1.54), sonst nach Wesentlichkeit', ['Ja, § 266 HGB gilt auch für IFRS', 'Ja, IFRS 18 schreibt jede Zeile vor', 'Nein, es gibt gar keine Vorgaben']],
+  ['Wann entstehen Minderheitenanteile im Konzern-Eigenkapital?', 'wenn das MU Töchter beherrscht, aber nicht zu 100 % besitzt', ['bei jeder Kapitalerhöhung', 'wenn Aktien zurückgekauft werden', 'bei Verlusten']],
+  ['Wie berechnet man die Eigenkapitalquote?', 'Eigenkapital ÷ Bilanzsumme', ['Bilanzsumme ÷ Eigenkapital', 'Eigenkapital ÷ Schulden', 'Schulden ÷ Bilanzsumme']],
+  ['Darf ein selbst geschaffener Markenname aktiviert werden?', 'Nein, nur wenn er im Rahmen einer Übernahme erworben wurde', ['Ja, immer', 'Ja, wenn er wertvoll ist', 'Nur nach HGB']],
+  ['Woraus entsteht Goodwill?', 'Kaufpreis einer Übernahme übersteigt den Saldo aus erworbenen identifizierbaren Vermögenswerten und Schulden', ['aus selbst geschaffenen Marken', 'aus Rückstellungen', 'aus Abschreibungen']]
+]);
+G3('guv_staffel', 'e-erfolg', 'GuV-Staffel & Gesamtergebnis', () => {
+  const U = rA(5000, 50000, 100), UK = Math.round(U * R(50, 75) / 100 / 10) * 10, VV = Math.round(U * R(5, 15) / 100 / 10) * 10, so = rA(-500, 500, 10), fin = rA(-800, 300, 10), BR = U - UK, EBIT = BR - VV + so, EBT = EBIT + fin, st = Math.max(0, Math.round(EBT * 0.3)), JU = EBT - st, oci = rA(-600, 900, 10), GE = JU + oci;
+  return {
+    q: T`Gegeben (in T€): Umsatzerlöse ${A(U)}, Umsatzkosten ${A(UK)}, Vertriebs- und Verwaltungskosten ${A(VV)}, sonstiges betriebliches Ergebnis ${A(so)}, Finanzergebnis ${A(fin)}, Ertragsteuern ${A(st)}, sonstiges Ergebnis (OCI) ${A(oci)}. Bestimme Bruttoergebnis, EBIT, Ergebnis nach Steuern und Gesamtergebnis.`,
+    fields: [num('Bruttoergebnis =', BR, 0, 'T€'), num('EBIT =', EBIT, 0, 'T€'), num('Ergebnis nach Steuern =', JU, 0, 'T€'), num('Gesamtergebnis =', GE, 0, 'T€')],
+    sol: T`Brutto \(${A(U)} - ${A(UK)} = ${A(BR)}\); EBIT \(= ${A(BR)} - ${A(VV)} ${so < 0 ? '- ' + A(-so) : '+ ' + A(so)} = ${A(EBIT)}\); EBT \(= ${A(EBT)}\); nach Steuern \(${A(JU)}\); Gesamtergebnis \(= ${A(JU)} ${oci < 0 ? '- ' + A(-oci) : '+ ' + A(oci)} = ${A(GE)}\).`,
+    steps: [S('Bruttoergebnis', 'Umsatzerlöse − Umsatzkosten', [num('Bruttoergebnis =', BR, 0, 'T€')], ''), S('Operatives Ergebnis', 'Brutto − Vertrieb/Verwaltung ± sonstiges', [num('EBIT =', EBIT, 0, 'T€')], ''),
+      S('Ergebnis nach Steuern', 'EBIT ± Finanzergebnis − Steuern', [num('Ergebnis nach Steuern =', JU, 0, 'T€')], T`EBT \(= ${A(EBT)}\)`), S('Gesamtergebnis', 'Gewinn + OCI', [num('Gesamtergebnis =', GE, 0, 'T€')], '')]
+  };
+}, { st: true, nv: 2 });
+G3('ekveraend', 'e-erfolg', 'Eigenkapitalveränderung', () => {
+  const E0 = rA(5000, 80000, 100), G = rA(-3000, 9000, 50), O = rA(-800, 1200, 10), K = pick([0, 0, rA(500, 5000, 100)]), D = G > 0 ? Math.round(G * R(0, 60) / 100 / 10) * 10 : 0, E1 = E0 + G + O + K - D;
+  return {
+    q: T`Eigenkapital zu Beginn des Jahres: ${A(E0)} T€. Im Jahr: Ergebnis nach Steuern ${A(G)} T€, sonstiges Ergebnis ${A(O)} T€${K ? `, Kapitalerhöhung ${A(K)} T€` : ''}${D ? `, Dividende ${A(D)} T€` : ''}. Wie hoch ist das Gesamtergebnis, und wie hoch ist das Eigenkapital am Jahresende?`,
+    fields: [num('Gesamtergebnis =', G + O, 0, 'T€'), num('EK Jahresende =', E1, 0, 'T€')],
+    sol: T`Gesamtergebnis = Gewinn + OCI = ${A(G + O)}. EK-Ende = EK-Anfang + Gesamtergebnis + Transaktionen mit Eigentümern = ${A(E0)} + ${A(G + O)}${K ? ' + ' + A(K) : ''}${D ? ' − ' + A(D) : ''} = <b>${A(E1)}</b>.`,
+    steps: [S('Gesamtergebnis', 'GuV-Ergebnis + OCI', [num('Gesamtergebnis =', G + O, 0, 'T€')], ''), S('Transaktionen mit Eigentümern', 'Kapitalerhöhung − Dividende', [num('Saldo =', K - D, 0, 'T€')], ''), S('Eigenkapital am Ende', '', [num('EK Jahresende =', E1, 0, 'T€')], '')]
+  };
+}, { st: true, nv: 2 });
+MCQ3('erfolgmc', 'e-erfolg', 'Verständnis: Gesamterfolg & Anhang', [
+  ['Woraus besteht das Gesamtergebnis nach IFRS?', 'Gewinn oder Verlust (GuV) + sonstiges Ergebnis (OCI)', ['Umsatz + Zinserträge', 'GuV − Dividenden', 'Netto-Cashflow + Abschreibungen']],
+  ['Was wird im sonstigen Ergebnis (OCI) erfasst?', 'bestimmte Neubewertungen, die bewusst nicht in die GuV gehen', ['alle Umsatzerlöse', 'Kapitalerhöhungen', 'Abschreibungen']],
+  ['Was bedeutet „recycling“ beim OCI?', 'Beträge werden später noch in die GuV umgegliedert (reklassifiziert)', ['das OCI wird wieder ausgeschüttet', 'Vermögenswerte werden wiederverwendet', 'Rückstellungen werden aufgelöst']],
+  ['Dürfen Vertriebs- und Verwaltungskosten nach IFRS in die Umsatzkosten einbezogen werden?', 'Nein, sie werden getrennt ausgewiesen', ['Ja, immer', 'Nur Verwaltungskosten', 'Nur bei Banken']],
+  ['Was ist die „bottom line“?', 'das Ergebnis nach Steuern', ['die Umsatzerlöse', 'das Bruttoergebnis', 'die Bilanzsumme']],
+  ['Was ist die „top line“?', 'die Umsatzerlöse', ['das Ergebnis nach Steuern', 'das EBIT', 'das Eigenkapital']],
+  ['Welcher Vorgang verändert das Eigenkapital <b>nicht</b>?', 'Kauf einer Maschine auf Ziel', ['Kapitalerhöhung', 'Gewinn der Periode', 'Neubewertung im OCI']],
+  ['Welche drei Ursachen für Eigenkapitalveränderungen gibt es?', 'Transaktionen mit Eigentümern, Gewinn/Verlust, sonstiges Ergebnis', ['Umsatz, Kosten, Steuern', 'Investition, Finanzierung, Betrieb', 'Abschreibung, Zuschreibung, Ausbuchung']],
+  ['Was bedeutet „Artikulation“ der Abschlussbestandteile?', 'Bilanz, Gesamterfolg, KFR und EK-Veränderungsrechnung sind technisch miteinander verbunden', ['der Lagebericht wird vorgelesen', 'die Bilanz wird gegliedert', 'die GuV wird nach Kostenarten erstellt']],
+  ['Ist der Lagebericht in den IFRS geregelt?', 'Nein, er wird nach deutschem/europäischem Recht gefordert', ['Ja, in IAS 1', 'Ja, in IFRS 18', 'Ja, in IAS 7']],
+  ['Worüber informiert der Lagebericht im Wesentlichen?', 'über Chancen und Risiken der künftigen Entwicklung', ['über einzelne Buchungssätze', 'über die Steuerbilanz', 'nur über den Umsatz']],
+  ['Für wen ist der Nachhaltigkeitsbericht nach ESRS Pflicht (laut Vorlesung)?', 'große Kapitalgesellschaften mit mehr als 1.000 Mitarbeitenden', ['alle Kaufleute', 'nur Banken', 'nur börsennotierte AGs mit über 10.000 Mitarbeitenden']],
+  ['Was bedeutet „doppelte Wesentlichkeit“?', 'wesentlich ist, was große Auswirkungen auf Mensch/Umwelt hat oder finanziell wesentlich ist – oder beides', ['nur finanziell wesentliche Aspekte zählen', 'jeder Aspekt muss zweimal geprüft werden', 'nur Klimathemen zählen']],
+  ['Welche Perspektive beschreibt die Impact-Wesentlichkeit?', 'inside-out: Auswirkungen des Unternehmens auf Mensch und Umwelt', ['outside-in: Auswirkungen auf das Unternehmen', 'nur Auswirkungen auf den Aktienkurs', 'die Sicht der Steuerbehörde']],
+  ['Wer wurde mit der Entwicklung der ESRS beauftragt?', 'die EFRAG', ['das IASB', 'das IDW', 'die BaFin']],
+  ['Was gehört <b>nicht</b> zu einem vollständigen IFRS-Abschluss?', 'der Lagebericht', ['die Kapitalflussrechnung', 'die Eigenkapitalveränderungsrechnung', 'der Anhang']],
+  ['Was enthält der Anhang?', 'Erläuterungen zu Bilanzierungs- und Bewertungsmethoden sowie zu Bilanz und GuV', ['nur die Kapitalflussrechnung', 'die Buchungssätze des Jahres', 'die Prognose des Aktienkurses']]
+]);
+
+/* KFR indirekt aus zwei Bilanzen */
+G3('kfr_indirekt', 'e-kfr', 'Kapitalflussrechnung (indirekt)', () => {
+  let d; do {
+    const k = 1000, sa0 = rA(60, 900, 2) * k, inv = rA(4, 120, 2) * k, kum0 = Math.round(sa0 * R(15, 40) / 100 / k) * k, ab = rA(4, 60, 2) * k;
+    const vo0 = rA(5, 200, 1) * k, dvo = rA(-20, 40, 1) * k, fo0 = rA(5, 120, 1) * k, dfo = rA(-20, 40, 1) * k, vb0 = rA(5, 120, 1) * k, dvb = rA(-20, 40, 1) * k;
+    const G = rA(2, 80, 1) * k, kap = pick([0, 0, rA(5, 50, 5) * k]), dsch = pick([rA(-60, -5, 5) * k, 0, rA(5, 60, 5) * k]);
+    const CFO = G + ab - dvo - dfo + dvb, CFI = -inv, CFF = kap + dsch, NCF = CFO + CFI + CFF, zm0 = rA(5, 100, 1) * k;
+    const akt = sa0 - kum0 + vo0 + fo0 + zm0, gk0 = Math.round(akt * R(20, 35) / 100 / k) * k, sc0 = Math.round(akt * R(15, 35) / 100 / k) * k;
+    d = { sa0, inv, kum0, ab, vo0, dvo, fo0, dfo, vb0, dvb, G, kap, dsch, CFO, CFI, CFF, NCF, zm0, zm1: zm0 + NCF, gk0, sc0, gr0: akt - gk0 - sc0 - vb0 };
+  } while (d.zm1 <= 0 || d.vo0 + d.dvo < 0 || d.fo0 + d.dfo < 0 || d.vb0 + d.dvb < 0 || d.sc0 + d.dsch < 0 || d.gr0 <= 0);
+  const r = (l, a, b) => `<tr><td style="text-align:left">${l}</td><td>${A(a)}</td><td>${A(b)}</td></tr>`;
+  const akt0 = d.sa0 - d.kum0 + d.vo0 + d.fo0 + d.zm0, pas0 = akt0, gk0 = d.gk0, sc0 = d.sc0, gr0 = d.gr0;
+  const tab = `<table class="tb"><tr><th>Bilanzposition</th><th>Jahr 1</th><th>Jahr 2</th></tr>` + r('Sachanlagen (AK/HK, brutto)', d.sa0, d.sa0 + d.inv) + r('Kumulierte Abschreibungen', -d.kum0, -(d.kum0 + d.ab)) + r('Vorräte', d.vo0, d.vo0 + d.dvo) + r('Forderungen LuL', d.fo0, d.fo0 + d.dfo) + r('Zahlungsmittel', d.zm0, d.zm1) +
+    `<tr><th>Summe Aktiva</th><th>${A(akt0)}</th><th>${A(akt0 + d.inv - d.ab + d.dvo + d.dfo + d.NCF)}</th></tr>` + r('Gezeichnetes Kapital', gk0, gk0 + d.kap) + r('Einbehaltene Gewinne', gr0, gr0 + d.G) + r('Langfristige Verbindlichkeiten', sc0, sc0 + d.dsch) + r('Verbindlichkeiten LuL', d.vb0, d.vb0 + d.dvb) + `<tr><th>Summe Passiva</th><th>${A(pas0)}</th><th>${A(pas0 + d.kap + d.G + d.dsch + d.dvb)}</th></tr></table>`;
+  const sg = x => x < 0 ? '− ' + A(-x) : '+ ' + A(x);
+  return {
+    q: T`Erstelle die Kapitalflussrechnung nach der indirekten Methode. Annahmen: keine Sachanlagen verkauft, keine Dividende, keine Steuern; Verbindlichkeiten LuL sind operativ, langfristige Verbindlichkeiten gehören zur Finanzierung.${tab}`,
+    fields: [numE('CF aus betrieblicher Tätigkeit =', d.CFO), numE('CF aus Investitionstätigkeit =', d.CFI), numE('CF aus Finanzierungstätigkeit =', d.CFF), numE('Netto-Cashflow =', d.NCF)],
+    sol: T`CFO \(=\) Gewinn ${A(d.G)} + Abschreibungen ${A(d.ab)} ${sg(-d.dvo)} (Vorräte) ${sg(-d.dfo)} (Forderungen) ${sg(d.dvb)} (Verb. LuL) = <b>${A(d.CFO)}</b>; CFI = −Investitionen = <b>${A(d.CFI)}</b>; CFF = Kapitalerhöhung ${A(d.kap)} ${sg(d.dsch)} (Schulden) = <b>${A(d.CFF)}</b>; Netto-CF <b>${A(d.NCF)}</b> = Δ Zahlungsmittel ✓`,
+    steps: [S('Startpunkt: Gewinn', 'Δ einbehaltene Gewinne', [numE('Gewinn =', d.G)], 'keine Dividende → Gewinn = Zunahme der einbehaltenen Gewinne'),
+      S('Abschreibungen addieren', 'Δ kumulierte Abschreibungen', [numE('Abschreibungen =', d.ab)], 'Aufwand ohne Auszahlung'),
+      S('Working Capital', 'Vorräte ↑ und Forderungen ↑ abziehen, Verbindlichkeiten LuL ↑ addieren', [numE('Korrektur Vorräte =', -d.dvo), numE('Korrektur Forderungen =', -d.dfo), numE('Korrektur Verb. LuL =', d.dvb)], 'Vorzeichen beachten: Anstieg auf der Aktivseite = Abfluss'),
+      S('CF aus betrieblicher Tätigkeit', 'Summe', [numE('CF aus betrieblicher Tätigkeit =', d.CFO)], ''),
+      S('Investition & Finanzierung', 'Δ Sachanlagen brutto; Δ gez. Kapital + Δ langfr. Verbindlichkeiten', [numE('CF aus Investitionstätigkeit =', d.CFI), numE('CF aus Finanzierungstätigkeit =', d.CFF)], ''),
+      S('Netto-Cashflow', 'CFO + CFI + CFF = Δ Zahlungsmittel', [numE('Netto-Cashflow =', d.NCF)], T`Kontrolle: ${A(d.zm0)} → ${A(d.zm1)}`)]
+  };
+}, { st: true, nv: 3 });
+const KFRB = [['Barverkauf von Waren', 'operativ'], ['Kauf von Handelswaren gegen Bank', 'operativ'], ['Lohnzahlung', 'operativ'], ['Zahlung von Ertragsteuern', 'operativ'], ['Kunde bezahlt eine Forderung LuL', 'operativ'],
+  ['Kauf einer Produktionsmaschine', 'Investition'], ['Verkauf einer nicht mehr benötigten Sachanlage', 'Investition'], ['Erwerb von Software-Lizenzen (immaterieller VW)', 'Investition'], ['Kauf eines Unternehmens (M&A)', 'Investition'],
+  ['Kapitalerhöhung gegen Bareinlage', 'Finanzierung'], ['Aufnahme eines Bankkredits', 'Finanzierung'], ['Tilgung eines Darlehens', 'Finanzierung'], ['Zahlung einer Dividende', 'Finanzierung'], ['Ausgabe einer Anleihe', 'Finanzierung'],
+  ['Abschreibung einer Maschine', 'kein Zahlungsstrom'], ['Verkauf von Waren auf Ziel (noch nicht bezahlt)', 'kein Zahlungsstrom'], ['Umwandlung eines Darlehens in Eigenkapital', 'kein Zahlungsstrom']];
+G3('kfr_bereich', 'e-kfr', 'Cashflow-Bereich zuordnen', () => {
+  const [v, r] = pick(KFRB);
+  return { q: T`Zu welchem Bereich der Kapitalflussrechnung gehört: <b>${v}</b>? (Industrieunternehmen)`, fields: [mc('', r, ['operativ', 'Investition', 'Finanzierung', 'kein Zahlungsstrom'].filter(x => x !== r))], sol: 'Operativ: erlösbringende Tätigkeit · Investition: langfristige Kapazität · Finanzierung: Eigentümer und Kreditgeber · Abschreibungen und Zielverkäufe sind nicht zahlungswirksam.' };
+}, { mc: true, nv: KFRB.length });
+G3('kfr_korrektur', 'e-kfr', 'Korrektur im operativen Cashflow', () => {
+  const x = rA(1000, 50000, 1000), it = pick([['Die Vorräte steigen um', -1], ['Die Vorräte sinken um', 1], ['Die Forderungen LuL steigen um', -1], ['Die Forderungen LuL sinken um', 1], ['Die Verbindlichkeiten LuL steigen um', 1], ['Die Verbindlichkeiten LuL sinken um', -1], ['Die Abschreibungen betragen', 1], ['Die Rückstellungen werden erhöht um', 1]]);
+  const r = (it[1] > 0 ? '+ ' : '− ') + A(x), w = (it[1] > 0 ? '− ' : '+ ') + A(x);
+  return { q: T`Indirekte Methode: ${it[0]} ${E(x)}. Welche Korrektur ist beim Gewinn vorzunehmen, um zum operativen Cashflow zu kommen?`, fields: [mc('', r, [w, 'keine Korrektur'])], sol: it[1] > 0 ? 'Mittelzufluss bzw. Aufwand ohne Auszahlung → addieren.' : 'Mittelabfluss bzw. Ertrag ohne Einzahlung → abziehen.' };
+}, { mc: true, nv: 8 });
+MCQ3('kfrmc', 'e-kfr', 'Verständnis: Kapitalflussrechnung', [
+  ['Worüber informiert die Kapitalflussrechnung?', 'über die Veränderung der Zahlungsmittel (Ein- und Auszahlungen)', ['über Erträge und Aufwendungen', 'über das Eigenkapital', 'über latente Steuern']],
+  ['Welche Methode zur Erstellung des operativen Cashflows ist in der Praxis verbreitet?', 'die indirekte Methode (ausgehend vom Gewinn)', ['die direkte Methode', 'die Equity-Methode', 'die Effektivzinsmethode']],
+  ['Warum werden Abschreibungen beim indirekten CFO addiert?', 'Sie sind Aufwand, aber keine Auszahlung', ['Sie sind Einzahlungen', 'Sie erhöhen den Umsatz', 'Sie sind Finanzierung']],
+  ['Ist ein Kauf von Vorräten Aufwand?', 'Nein – Auszahlung, aber (noch) kein Aufwand', ['Ja, immer', 'Ja, wenn bar bezahlt', 'Nur nach IFRS']],
+  ['Was gilt für den Netto-Cashflow?', 'CFO + CFI + CFF = Veränderung der Zahlungsmittel (nach Wechselkurseffekten)', ['er entspricht dem Gewinn', 'er entspricht dem EBIT', 'er ist immer positiv']],
+  ['Der CFI ist typischerweise …', 'negativ (Unternehmen investiert in Kapazität und Wachstum)', ['positiv', 'null', 'gleich dem Gewinn']],
+  ['Ein Unternehmen hat negative CFO und investiert stark. Was muss dann gelten (bei konstanter Liquidität)?', 'Der CFF muss positiv sein', ['Der CFI muss positiv sein', 'Der Gewinn muss steigen', 'Die Abschreibungen müssen sinken']],
+  ['Welche Kennzahl liegt zwischen EBIT und operativem Cashflow?', 'EBITDA (EBIT + Abschreibungen)', ['EBT', 'Bruttoergebnis', 'Netto-Cashflow']],
+  ['Nenne eine Einzahlung, die kein Ertrag ist.', 'Vorauszahlung eines Kunden', ['Umsatz auf Ziel', 'Zinsertrag per Bank', 'Mieteinnahme der Periode']],
+  ['Nenne einen Ertrag, der keine Einzahlung ist.', 'Umsatzerlös aus Verkauf auf Ziel', ['Kapitalerhöhung', 'Kreditaufnahme', 'Barverkauf']]
+]);
+
+/* ---------------------------------------------------------------- Aufgaben Kapitel 2 */
+const KONTEN = [['Kasse', 'Aktivkonto'], ['Bank', 'Aktivkonto'], ['Vorräte', 'Aktivkonto'], ['Forderungen LuL', 'Aktivkonto'], ['Maschinen', 'Aktivkonto'], ['Gebäude', 'Aktivkonto'], ['Grundstücke', 'Aktivkonto'], ['Betriebs- und Geschäftsausstattung', 'Aktivkonto'], ['Vorsteuer', 'Aktivkonto'], ['Versicherungsvorauszahlungen', 'Aktivkonto'], ['Geleistete Anzahlungen', 'Aktivkonto'], ['Zinsforderungen', 'Aktivkonto'],
+  ['Eigenkapital', 'Passivkonto'], ['Gezeichnetes Kapital', 'Passivkonto'], ['Kapitalrücklagen', 'Passivkonto'], ['Gewinnrücklagen', 'Passivkonto'], ['Verbindlichkeiten LuL', 'Passivkonto'], ['Bankdarlehen', 'Passivkonto'], ['Rückstellungen', 'Passivkonto'], ['Umsatzsteuer', 'Passivkonto'], ['Erhaltene Anzahlungen', 'Passivkonto'], ['Lohnverbindlichkeiten', 'Passivkonto'], ['Zinsverbindlichkeiten', 'Passivkonto'], ['Schulden aus Anleihen', 'Passivkonto'],
+  ['Umsatzerlöse', 'Ertragskonto'], ['Zinserträge', 'Ertragskonto'], ['Sonstige betriebliche Erträge', 'Ertragskonto'], ['Ertrag aus Neubewertung', 'Ertragskonto'], ['Bestandserhöhung Fertigerzeugnisse', 'Ertragskonto'],
+  ['Umsatzkosten', 'Aufwandskonto'], ['Zinsaufwand', 'Aufwandskonto'], ['Abschreibungen', 'Aufwandskonto'], ['Löhne', 'Aufwandskonto'], ['Gehälter', 'Aufwandskonto'], ['Mietaufwand', 'Aufwandskonto'], ['Versicherungsaufwand', 'Aufwandskonto'], ['Energieaufwand', 'Aufwandskonto'], ['Instandhaltungsaufwand', 'Aufwandskonto'], ['Sonstige betriebliche Aufwendungen', 'Aufwandskonto']];
+G3('kontenart', 'e-konten', 'Kontenart bestimmen', () => {
+  const [k, r] = pick(KONTEN);
+  return { q: T`Um welche Art von Konto handelt es sich bei <b>${k}</b>?`, fields: [mc('', r, ['Aktivkonto', 'Passivkonto', 'Ertragskonto', 'Aufwandskonto'].filter(x => x !== r))], sol: { Aktivkonto: 'Vermögenswert (Aktivseite): Mehrung im Soll.', Passivkonto: 'Schulden oder Eigenkapital (Passivseite): Mehrung im Haben.', Ertragskonto: 'Erfolgskonto, Erträge im Haben.', Aufwandskonto: 'Erfolgskonto, Aufwendungen im Soll.' }[r] };
+}, { mc: true, nv: KONTEN.length });
+G3('sollhaben', 'e-konten', 'Soll oder Haben?', () => {
+  const [k, typ] = pick(KONTEN), x = rA(100, 9000, 100);
+  const ev = { Aktivkonto: [['Zugang', 'Soll'], ['Abgang', 'Haben'], ['Anfangsbestand', 'Soll']], Passivkonto: [['Zugang', 'Haben'], ['Abgang', 'Soll'], ['Anfangsbestand', 'Haben']], Ertragskonto: [['Ertrag', 'Haben'], ['Korrektur (Stornierung) eines Ertrags', 'Soll']], Aufwandskonto: [['Aufwand', 'Soll'], ['Korrektur (Stornierung) eines Aufwands', 'Haben']] }[typ];
+  const [e, r] = pick(ev);
+  return { q: T`Auf dem Konto <b>${k}</b> (${typ}) ist ein ${e} über ${E(x)} zu erfassen. Auf welcher Seite?`, fields: [mc('', 'im ' + r, ['im ' + (r === 'Soll' ? 'Haben' : 'Soll')])], sol: 'Aktivkonten: Zugang/AB im Soll · Passivkonten: Zugang/AB im Haben · Aufwand im Soll · Ertrag im Haben · Korrekturen auf der jeweils anderen Seite.' };
+}, { mc: true, nv: 20 });
+MCQ3('kontenmc', 'e-konten', 'Verständnis: Konten', [
+  ['Wie viele Abschlussposten gibt es?', 'fünf: Vermögenswerte, Schulden, Eigenkapital, Ertrag, Aufwand', ['drei: Aktiva, Passiva, GuV', 'vier: Bestand, Erfolg, Soll, Haben', 'sechs']],
+  ['Welchen Anfangsbestand haben Erfolgskonten?', '0 – sie starten jedes Jahr bei null', ['den Endbestand des Vorjahres', 'den Gewinn des Vorjahres', 'das Eigenkapital']],
+  ['Wo steht der Anfangsbestand eines Bestandskontos?', 'auf derselben Seite wie der Bilanzposten (Bilanzseite = Kontoseite)', ['immer im Soll', 'immer im Haben', 'auf der Seite der Minderungen']],
+  ['Wie wirken Aufwendungen auf das Eigenkapital?', 'wie Eigenkapitalminderungen', ['wie Eigenkapitalerhöhungen', 'gar nicht', 'wie Schulden']],
+  ['Erfolgskonten sind Unterkonten des …', 'Eigenkapitalkontos', ['Kassenkontos', 'Schlussbilanzkontos', 'Vorsteuerkontos']],
+  ['Was ist das Konto „Kumulierte Abschreibungen“?', 'ein Korrekturposten zur Aktivseite – Zugänge werden im Haben gebucht', ['ein Aufwandskonto', 'ein Ertragskonto', 'ein Eigenkapitalkonto']],
+  ['Welche andere Bezeichnung gibt es für die Soll-Seite?', 'Debit (daher „Debitorenbuchhaltung“ für Forderungen)', ['Kredit', 'Haben', 'Saldo']],
+  ['Was ist ein „gemischtes Konto“?', 'ein Konto mit Bestands- und Erfolgsbuchungen, z. B. das gemischte Warenkonto', ['ein Konto mit zwei Währungen', 'das Schlussbilanzkonto', 'ein OCI-Konto']],
+  ['Wo wird ein Gewinn aus dem Halten bestimmter Finanzinstrumente (OCI) erfasst?', 'auf einem Ertragskonto (OCI) – EK-Mehrung, aber nicht gewinnwirksam', ['in den Umsatzerlösen', 'auf einem Aufwandskonto', 'auf dem Kassenkonto']],
+  ['Mit welchem Konto werden die Anfangsbestände gegengebucht?', 'Eröffnungsbilanzkonto (EBK)', ['Schlussbilanzkonto (SBK)', 'GuV-Konto', 'Eigenkapitalkonto']],
+  ['Was steht im Bilanzkonto statt „Soll“ und „Haben“?', 'Aktiva und Passiva', ['Aufwand und Ertrag', 'Debit und Kredit', 'Zugang und Abgang']]
+]);
+G3('vorfalltyp', 'e-vorfall', 'Typ der Bilanzveränderung', () => {
+  let g; do { g = pick(GVT)(); } while (!g.typ);
+  return { q: T`${g.t}<br>Um welchen Typ der Bilanzveränderung handelt es sich?`, fields: [mc('', TYPN[g.typ], Object.keys(TYPN).filter(k => k !== g.typ).map(k => TYPN[k]))], sol: T`Buchungssatz: ${bookStr(g.s, g.h)}. ${g.typ === 'AT' ? 'Nur Aktivposten betroffen.' : g.typ === 'PT' ? 'Nur Passivposten betroffen (Aufwand mindert das EK).' : g.typ === 'BV' ? 'Aktiva und Passiva steigen (Ertrag erhöht das EK).' : 'Aktiva und Passiva sinken (Aufwand mindert das EK).'}` };
+}, { mc: true, nv: GVT.filter(f => f().typ).length });
+G3('bilsumme', 'e-vorfall', 'Bilanzsumme nach Geschäftsvorfällen', () => {
+  const B0 = rA(50000, 400000, 10000);
+  const ev = shuffle(GVT.map(f => f()).filter(g => g.typ)).slice(0, 3);
+  const d = ev.map(g => g.typ === 'BV' ? g.s[0][1] : g.typ === 'BK' ? -g.s[0][1] : 0);
+  let b = B0; const bs = d.map(x => b += x);
+  return {
+    q: T`Die Bilanzsumme beträgt ${E(B0)}. Danach finden nacheinander statt:<ol>${ev.map(g => `<li>${g.t}</li>`).join('')}</ol>Wie hoch ist die Bilanzsumme nach jedem Vorfall?`,
+    fields: bs.map((x, i) => numE(`nach (${i + 1})`, x)),
+    sol: ev.map((g, i) => `(${i + 1}) ${TYPN[g.typ]}: ${d[i] ? (d[i] > 0 ? '+' : '−') + ' ' + A(Math.abs(d[i])) : '± 0'} → ${A(bs[i])}`).join('<br>'),
+    steps: ev.map((g, i) => S(`Vorfall ${i + 1}`, '', [numE(`nach (${i + 1})`, bs[i])], 'Nur Bilanzverlängerung (+) und -verkürzung (−) ändern die Bilanzsumme'))
+  };
+}, { st: true, nv: 3 });
+MCQ3('vorfallmc', 'e-vorfall', 'Verständnis: Geschäftsvorfälle', [
+  ['Was ist Buchführung?', 'die laufende, systematische, in Geld bewertete und belegmäßige Erfassung von Geschäftsvorfällen', ['die Erstellung der Steuererklärung', 'die Planung künftiger Umsätze', 'die Kostenrechnung']],
+  ['Welche Bilanzveränderungen ändern die Bilanzsumme?', 'nur Bilanzverlängerung und Bilanzverkürzung', ['nur der Aktivtausch', 'alle vier Typen', 'keine']],
+  ['Ein Kunde wandelt seine Forderung gegen A in ein Darlehen um. Was liegt aus Sicht von A vor?', 'Passivtausch', ['Aktivtausch', 'Bilanzverlängerung', 'Bilanzverkürzung']],
+  ['A erhält eine Bankgutschrift über Zinserträge. Wie lässt sich das einordnen?', 'Bilanzverlängerung (Bank ↑, Eigenkapital ↑)', ['Aktivtausch', 'Passivtausch', 'Bilanzverkürzung']],
+  ['A zahlt Büromiete in bar. Wie lässt sich das einordnen?', 'Bilanzverkürzung (Kasse ↓, Eigenkapital ↓)', ['Aktivtausch', 'Passivtausch', 'Bilanzverlängerung']],
+  ['Ist das Geschäftsjahr immer das Kalenderjahr?', 'Nein, es ist frei wählbar, entspricht aber häufig dem Kalenderjahr', ['Ja, gesetzlich vorgeschrieben', 'Nur bei Kapitalgesellschaften', 'Nein, es beginnt immer am 1. Juli']],
+  ['Was sind erfolgswirksame Geschäftsvorfälle?', 'Vorfälle, die Aufwand oder Ertrag – und damit das Eigenkapital – betreffen', ['alle Vorfälle mit Bargeld', 'nur Verkäufe', 'Vorfälle, die nur die Aktivseite betreffen']],
+  ['Kauf von Betriebsausstattung gegen Barzahlung ist ein …', 'Aktivtausch', ['Passivtausch', 'Bilanzverlängerung', 'Bilanzverkürzung']]
+]);
+G3('buchung', 'e-buchung', 'Buchungssatz bilden', () => {
+  const g = pick(GVT)();
+  return { q: g.t + bookHint, fields: [BOOK(g.s, g.h, g.x)], sol: T`${bookStr(g.s, g.h)}` };
+}, { nv: GVT.length });
+G3('buchung_analyse', 'e-buchung', 'Was steckt hinter dem Buchungssatz?', () => {
+  const idx = shuffle(GVT.map((_, i) => i)), g = GVT[idx[0]]();
+  const wrong = []; for (const i of idx.slice(1)) { const o = GVT[i](); if (bookStr(o.s.map(e => [e[0], 0]), o.h.map(e => [e[0], 0])) !== bookStr(g.s.map(e => [e[0], 0]), g.h.map(e => [e[0], 0]))) wrong.push(o.t.replace(/<[^>]+>/g, '')); if (wrong.length === 3) break; }
+  return { q: T`Welcher Geschäftsvorfall verbirgt sich hinter dem Buchungssatz?<div class="box" style="margin-top:8px">${bookStr(g.s, g.h)}</div>`, fields: [mc('', g.t.replace(/<[^>]+>/g, ''), wrong)], sol: 'Erst das Soll-Konto deuten (was nimmt zu / welcher Aufwand?), dann das Haben-Konto.' };
+}, { mc: true, nv: GVT.length });
+G3('warenverkauf', 'e-buchung', 'Warenverkauf mit Skonto', () => {
+  const c = rA(4000, 40000, 500), p = c + rA(1000, c, 500), s = pick([2, 3]), net = p * (1 - s / 100), ziel = Math.random() < 0.4;
+  const erl = ziel ? p : net;
+  return {
+    q: T`Ein Händler verkauft Waren mit einem Buchwert von ${E(c)} für ${E(p)}. ${ziel ? 'Der Kunde nutzt das Zahlungsziel und hat noch nicht gezahlt.' : `Der Kunde zahlt sofort per Überweisung und zieht ${s} % Skonto ab.`} Wie hoch sind die Umsatzerlöse und der Rohgewinn? Bilde die Buchungssätze.${bookHint}`,
+    fields: [numE('Umsatzerlöse =', erl), numE('Rohgewinn =', erl - c), BOOK([[ziel ? 'Forderungen LuL' : 'Bank', erl], ['Umsatzkosten', c]], [['Umsatzerlöse', erl], ['Handelswaren', c]], ['Umsatzerlöse ' + A(ziel ? net : p), 'Bank ' + A(p), 'Handelswaren ' + A(erl)])],
+    sol: T`${ziel ? '' : `Skonto mindert den Erlös: ${A(p)} × ${1 - s / 100} = ${A(net)}. `}${bookStr([[ziel ? 'Forderungen LuL' : 'Bank', erl]], [['Umsatzerlöse', erl]])}; ${bookStr([['Umsatzkosten', c]], [['Handelswaren', c]])}. Rohgewinn ${A(erl)} − ${A(c)} = ${A(erl - c)}.`,
+    steps: [S('Umsatzerlöse', ziel ? 'voller Preis' : 'Preis × (1 − Skonto)', [numE('Umsatzerlöse =', erl)], ''), S('Rohgewinn', 'Umsatzerlöse − Umsatzkosten (Buchwert)', [numE('Rohgewinn =', erl - c)], ''),
+      S('Buchungssätze', 'Erlös buchen und Waren als Umsatzkosten ausbuchen', [BOOK([[ziel ? 'Forderungen LuL' : 'Bank', erl], ['Umsatzkosten', c]], [['Umsatzerlöse', erl], ['Handelswaren', c]], ['Umsatzerlöse ' + A(ziel ? net : p), 'Bank ' + A(p), 'Handelswaren ' + A(erl)])], '')]
+  };
+}, { st: true, nv: 2 });
+MCQ3('buchmc', 'e-buchung', 'Verständnis: Buchungssätze', [
+  ['Wie wird ein Buchungssatz notiert?', '„Soll an Haben“ mit Betrag', ['„Haben an Soll“', 'Aktiva an Passiva', 'Ertrag an Aufwand']],
+  ['Warum spricht man von „doppelter Buchführung“?', 'Jeder Vorfall wird auf mindestens zwei Konten (Soll und Haben) erfasst', ['Jedes Konto wird zweimal geführt', 'Es gibt zwei Bilanzen', 'Jede Buchung wird von zwei Personen geprüft']],
+  ['Was gilt für Belege?', 'Keine Buchung ohne Beleg', ['Belege sind nur bei Bargeld nötig', 'Belege ersetzen Buchungssätze', 'Belege werden nur im Konzern benötigt']],
+  ['Wo werden alle Buchungssätze chronologisch erfasst?', 'im Grundbuch (Journal)', ['im Hauptbuch', 'im Anhang', 'im Lagebericht']],
+  ['Was bedeutet „Sonstige Forderungen an Steueraufwand, 2.000“?', 'eine Steuererstattung von 2.000 wird erwartet (Korrektur des Steueraufwands)', ['Steuern werden bezahlt', 'eine Steuerschuld entsteht', 'Umsatzsteuer wird verrechnet']],
+  ['Was bedeutet „Rückstellungen an sonstiger betrieblicher Ertrag, 3.500“?', 'eine nicht mehr benötigte Rückstellung wird aufgelöst', ['eine Rückstellung wird gebildet', 'eine Rückstellung wird bezahlt', 'Umsatz wird erzielt']],
+  ['Was bedeutet „Mietaufwand an Bank, 1.750“?', 'Miete wird per Überweisung bezahlt', ['Mieteinnahme', 'Mietvorauszahlung des Mieters', 'Kauf einer Immobilie']],
+  ['Wie bucht man den Verkauf von Handelswaren mit Gewinn?', 'Erlös: Kasse/Forderung an Umsatzerlöse; zusätzlich Umsatzkosten an Handelswaren', ['nur Kasse an Handelswaren', 'Handelswaren an Umsatzerlöse', 'Umsatzerlöse an Kasse']],
+  ['Eine Anlage mit Buchwert 70.000 wird für 55.000 bar verkauft. Was entsteht?', 'sonstiger betrieblicher Aufwand von 15.000', ['Umsatzerlöse von 55.000', 'ein Ertrag von 15.000', 'keine Erfolgswirkung']],
+  ['Was steht bei einer Buchung im Soll?', 'Zugang Aktivkonto, Abgang Passivkonto, Aufwand, Ertragskorrektur', ['Zugang Passivkonto, Ertrag', 'Abgang Aktivkonto', 'nur Aufwand']]
+]);
+
+/* Umsatzsteuer */
+G3('ust_rechnen', 'e-ust', 'Umsatzsteuer & Zahllast', () => {
+  const sat = pick([0.19, 0.19, 0.19, 0.07]), N = rA(500, 40000, 50), B = N * (1 + sat) + rA(200, 15000, 50) * (1 + sat), Bv = Math.round(B / 10) * 10, VSt = N * sat, Nv = Bv / (1 + sat), USt = Bv - Nv, Z = USt - VSt;
+  const ps = T`\(${ptc(sat, 0)}\)`;
+  return {
+    q: T`Ein Händler kauft Ware für ${E(N)} netto zuzüglich ${ps} USt und verkauft sie für ${E(Bv)} <b>brutto</b> (inkl. ${ps} USt). Berechne Vorsteuer, Nettoerlös, Umsatzsteuer und die Zahllast.`,
+    fields: [numE('Vorsteuer =', rnd(VSt, 2)), num('Nettoerlös =', Nv, 2, '€'), num('Umsatzsteuer =', USt, 2, '€'), num('Zahllast =', Z, 2, '€')],
+    sol: T`Vorsteuer \(${A(N)}\cdot ${ntc(sat, 2)} = ${nt(VSt)}\); netto \(\frac{${A(Bv)}}{${ntc(1 + sat, 2)}} = ${nt(Nv)}\); USt \(${nt(USt)}\); Zahllast = USt − Vorsteuer = \(${nt(Z)}\).`,
+    steps: [S('Vorsteuer beim Einkauf', T`VSt = \text{netto}\cdot ${ntc(sat, 2)}`, [numE('Vorsteuer =', rnd(VSt, 2))], ''), S('Brutto in netto umrechnen', T`\text{netto} = \frac{\text{brutto}}{${ntc(1 + sat, 2)}}`, [num('Nettoerlös =', Nv, 2, '€')], 'nicht einfach 19 % vom Bruttobetrag abziehen!'),
+      S('Umsatzsteuer', 'brutto − netto', [num('Umsatzsteuer =', USt, 2, '€')], ''), S('Zahllast', 'USt − Vorsteuer', [num('Zahllast =', Z, 2, '€')], 'an das Finanzamt abzuführen')]
+  };
+}, { st: true, nv: 2 });
+G3('ust_buchung', 'e-ust', 'Umsatzsteuer buchen', () => {
+  const v = pick(['kauf', 'kaufziel', 'verkauf', 'abrechnung']), N = rA(1000, 30000, 100), V = rnd(N * 0.19, 2);
+  if (v === 'kauf' || v === 'kaufziel') { const h = v === 'kauf' ? 'Bank' : 'Verbindlichkeiten LuL'; return { q: T`Ein Händler kauft Handelsware für ${E(N)} netto zzgl. 19 % USt und zahlt ${v === 'kauf' ? 'sofort per Bank' : 'später (auf Ziel)'}. Bilde den Buchungssatz.${bookHint}`, fields: [BOOK([['Handelswaren', N], ['Vorsteuer', V]], [[h, N + V]], ['Umsatzsteuer ' + A(V), h + ' ' + A(N), 'Handelswaren ' + A(N + V)])], sol: T`${bookStr([['Handelswaren', N], ['Vorsteuer', V]], [[h, N + V]])} – die gezahlte USt ist eine Forderung gegen das Finanzamt.` }; }
+  if (v === 'verkauf') { const C = rA(Math.floor(N * 0.4), Math.floor(N * 0.9), 100), Br = rnd(N * 1.19, 2), U = rnd(Br - N, 2); return { q: T`Eine Ware mit Einstandswert ${E(C)} wird bar für ${E(Br)} inkl. 19 % USt verkauft. Bilde den Buchungssatz.${bookHint}`, fields: [BOOK([['Kasse', Br], ['Umsatzkosten', C]], [['Umsatzerlöse', N], ['Umsatzsteuer', U], ['Handelswaren', C]], ['Umsatzerlöse ' + A(Br), 'Vorsteuer ' + A(U)])], sol: T`Netto ${A(N)}, USt ${A(U)}: ${bookStr([['Kasse', Br], ['Umsatzkosten', C]], [['Umsatzerlöse', N], ['Umsatzsteuer', U], ['Handelswaren', C]])}.` }; }
+  const U = rnd(V + rA(100, 4000, 1) + rA(0, 99, 1) / 100, 2), Z = rnd(U - V, 2);
+  return { q: T`Am Monatsende stehen auf dem Konto Umsatzsteuer ${E(U)} und auf dem Konto Vorsteuer ${E(V)}. Buche die Verrechnung mit dem Finanzamt (Zahllast wird erst später überwiesen).${bookHint}`, fields: [BOOK([['Umsatzsteuer', U]], [['Vorsteuer', V], ['Verbindlichkeit ggü. Finanzamt', Z]], ['Bank ' + A(Z), 'Vorsteuer ' + A(U), 'Umsatzsteuer ' + A(V)])], sol: T`${bookStr([['Umsatzsteuer', U]], [['Vorsteuer', V], ['Verbindlichkeit ggü. Finanzamt', Z]])}; später: Verbindlichkeit ggü. Finanzamt an Bank ${A(Z)}.` };
+}, { nv: 4 });
+G3('wertschoepfung', 'e-ust', 'USt in der Wertschöpfungskette', () => {
+  const n1 = rA(50, 400, 10), n2 = n1 + rA(50, 400, 10), n3 = n2 + rA(50, 400, 10), s = 0.19, a1 = n1 * s, a2 = (n2 - n1) * s, a3 = (n3 - n2) * s;
+  return {
+    q: T`Förster verkauft Holz an ein Sägewerk für ${E(n1)} netto, das Sägewerk verkauft Bretter an eine Schreinerei für ${E(n2)} netto, die Schreinerei verkauft einen Tisch an einen Endverbraucher für ${E(n3)} netto (je zzgl. 19 % USt). Wie viel USt führt jede Stufe ab?`,
+    fields: [num('Förster =', a1, 2, '€'), num('Sägewerk =', a2, 2, '€'), num('Schreinerei =', a3, 2, '€'), num('Summe =', a1 + a2 + a3, 2, '€')],
+    sol: T`Abzuführen = erhaltene USt − gezahlte Vorsteuer: ${nt(a1)}; ${nt(n2 * s)} − ${nt(n1 * s)} = ${nt(a2)}; ${nt(n3 * s)} − ${nt(n2 * s)} = ${nt(a3)}. Summe ${nt(a1 + a2 + a3)} = 19 % von ${A(n3)} – getragen vom Endverbraucher.`,
+    steps: [S('Förster', 'keine Vorsteuer', [num('Förster =', a1, 2, '€')], ''), S('Sägewerk', 'USt − Vorsteuer', [num('Sägewerk =', a2, 2, '€')], ''), S('Schreinerei', 'USt − Vorsteuer', [num('Schreinerei =', a3, 2, '€')], ''), S('Summe', '= USt auf den Endpreis', [num('Summe =', a1 + a2 + a3, 2, '€')], '')]
+  };
+}, { st: true });
+G3('latsteuer', 'e-ust', 'Latente Steuern', () => {
+  const ak = rA(10, 200, 10) * 1000, sat = pick([0.25, 0.3, 0.3]), v = pick(['nd', 'nd', 'deg']);
+  let bh, bs, txt;
+  if (v === 'nd') { const [n1, n2] = shuffle([pick([4, 5, 8]), pick([10, 12, 15])]); bh = ak - ak / n1; bs = ak - ak / n2; txt = `Nach HGB wird über ${n1} Jahre linear abgeschrieben, steuerlich über ${n2} Jahre (Restwert jeweils 0).`; }
+  else { const n = pick([4, 5]), d = pick([0.2, 0.25]); bh = ak - ak / n; bs = ak * (1 - d); txt = `In der Handelsbilanz wird linear über ${n} Jahre abgeschrieben, in der Steuerbilanz geometrisch-degressiv mit \\(${ptc(d, 0)}\\).`; }
+  const diff = Math.abs(bh - bs), lat = diff * sat, aktiv = bh < bs, r = aktiv ? 'aktive latente Steuer' : 'passive latente Steuer';
+  return {
+    q: T`Eine Sachanlage wird Anfang des Jahres für ${E(ak)} gekauft. ${txt} Steuersatz \(${ptc(sat, 0)}\). Bestimme nach dem ersten Jahr die Buchwerte, die temporäre Differenz und die latente Steuer.`,
+    fields: [numE('Buchwert Handelsbilanz =', bh), numE('Buchwert Steuerbilanz =', bs), numE('temporäre Differenz =', diff), numE('latente Steuer =', lat), mc('Art', r, [aktiv ? 'passive latente Steuer' : 'aktive latente Steuer', 'keine latente Steuer'])],
+    sol: T`Differenz \(|${A(bh)} - ${A(bs)}| = ${A(diff)}\), latente Steuer \(${A(diff)}\cdot ${ntc(sat, 2)} = ${A(lat)}\). Handelsbilanzwert ${aktiv ? 'kleiner' : 'größer'} als Steuerwert → ${r}${aktiv ? ' (künftig mehr steuerliche Abschreibung)' : ' (künftig weniger steuerliche Abschreibung)'}.`,
+    steps: [S('Buchwerte nach einem Jahr', 'AK − Abschreibung', [numE('Buchwert Handelsbilanz =', bh), numE('Buchwert Steuerbilanz =', bs)], ''), S('Temporäre Differenz', '|HB − StB|', [numE('temporäre Differenz =', diff)], ''),
+      S('Latente Steuer', 'Differenz × Steuersatz', [numE('latente Steuer =', lat), mc('Art', r, [aktiv ? 'passive latente Steuer' : 'aktive latente Steuer', 'keine latente Steuer'])], 'Vermögenswert: HB < StB → aktiv, HB > StB → passiv')]
+  };
+}, { st: true, nv: 2 });
+MCQ3('ustmc', 'e-ust', 'Verständnis: Steuern', [
+  ['Ist eine Gebühr eine Steuer im Sinne von § 3 (1) AO?', 'Nein – Steuern sind Geldleistungen ohne Gegenleistung, Gebühren haben eine Gegenleistung', ['Ja, immer', 'Nur kommunale Gebühren', 'Ja, wenn sie hoheitlich erhoben wird']],
+  ['Wer trägt die Umsatzsteuer wirtschaftlich?', 'der Endverbraucher (Steuerdestinatar)', ['jedes Unternehmen der Kette', 'nur der Hersteller', 'das Finanzamt']],
+  ['Wie ist erhaltene Umsatzsteuer beim Verkäufer zu erfassen?', 'als Verbindlichkeit gegenüber dem Finanzamt, nicht als Umsatz', ['als Umsatzerlös', 'als Ertrag', 'als Eigenkapital']],
+  ['Was ist die Vorsteuer aus Sicht des Unternehmens?', 'eine Forderung gegen das Finanzamt (Aktivkonto)', ['eine Verbindlichkeit', 'ein Aufwand', 'ein Ertrag']],
+  ['Wie berechnet sich die Zahllast?', 'Umsatzsteuer − Vorsteuer', ['Vorsteuer − Umsatzsteuer', 'Umsatzsteuer + Vorsteuer', '19 % des Gewinns']],
+  ['Wie lautet der Regelsatz der Umsatzsteuer?', '19 % (ermäßigt 7 %)', ['16 %', '7 % (ermäßigt 5 %)', '21 %']],
+  ['Welche Steuern sind Ertragsteuern eines Unternehmens?', 'Körperschaftsteuer/Einkommensteuer und Gewerbesteuer', ['Umsatzsteuer und Energiesteuer', 'Grunderwerbsteuer', 'Erbschaftsteuer']],
+  ['Was bedeutet die Maßgeblichkeit?', 'Die Steuerbilanz knüpft an die handelsrechtlichen GoB an', ['Die Handelsbilanz folgt der Steuerbilanz', 'IFRS bestimmen die Steuer', 'Die USt bestimmt den Gewinn']],
+  ['Muss eine steuerlich zulässige degressive AfA in die Handelsbilanz übernommen werden?', 'Nein – seit dem BilMoG gibt es keine umgekehrte Maßgeblichkeit mehr', ['Ja, immer', 'Ja, bei Kapitalgesellschaften', 'Nur nach IFRS']],
+  ['Buchwert HGB 80, Steuerbuchwert 75 (Vermögenswert). Was entsteht?', 'passive latente Steuern', ['aktive latente Steuern', 'keine latenten Steuern', 'eine Steuerforderung']],
+  ['Warum spricht man auch von „Mehrwertsteuer“?', 'jede Stufe versteuert nur ihren eigenen Wertzuwachs', ['die Steuer wird mehrfach erhoben', 'der Steuersatz steigt', 'sie gilt nur für Luxusgüter']]
+]);
+
+/* Abgrenzung & Kontenabschluss */
+G3('abgrenz', 'e-abschl', 'Rechnungsabgrenzung', () => {
+  const pay = Math.random() < 0.55, erfw = Math.random() < 0.5, m = R(2, 11), J = rA(1200, 60000, 1200), lfd = J * (13 - m) / 12, rest = J - lfd;
+  const mn = ['', 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][m];
+  if (pay) {
+    const acc = pick(['Versicherungsaufwand', 'Mietaufwand']), thing = acc === 'Versicherungsaufwand' ? 'eine Versicherung' : 'Büroräume (Jahresmiete)';
+    const first = erfw ? `${acc} an Bank` : 'ARAP an Bank';
+    const bk = erfw ? BOOK([['ARAP', rest]], [[acc, rest]], [acc + ' ' + A(lfd), 'ARAP ' + A(lfd), 'PRAP ' + A(rest)]) : BOOK([[acc, lfd]], [['ARAP', lfd]], [acc + ' ' + A(rest), 'ARAP ' + A(rest), 'PRAP ' + A(lfd)]);
+    return {
+      q: T`Geschäftsjahr = Kalenderjahr. Am 1. ${mn} zahlt das Unternehmen per Bank ${E(J)} im Voraus für ${thing} für 12 Monate. Gebucht wurde „${first}, ${A(J)}“. Wie hoch ist der Aufwand des laufenden Jahres, wie hoch der ARAP am 31.12.? Welche Buchung ist am 31.12. nötig?${bookHint}`,
+      fields: [numE('Aufwand lfd. Jahr =', lfd), numE('ARAP 31.12. =', rest), bk],
+      sol: T`${13 - m} Monate gehören ins laufende Jahr: ${A(J)} × ${13 - m}/12 = ${A(lfd)}; ${m - 1} Monate ins Folgejahr: ARAP ${A(rest)}. Buchung 31.12.: ${erfw ? bookStr([['ARAP', rest]], [[acc, rest]]) : bookStr([[acc, lfd]], [['ARAP', lfd]])}.`,
+      steps: [S('Monate zuordnen', 'Monate im lfd. Jahr / 12', [numE('Aufwand lfd. Jahr =', lfd)], `${13 - m} von 12 Monaten`), S('Abgrenzungsposten', 'Rest fürs Folgejahr', [numE('ARAP 31.12. =', rest)], ''), S('Anpassungsbuchung', erfw ? 'zu viel Aufwand → korrigieren' : 'verbrauchten Teil als Aufwand', [bk], '')]
+    };
+  }
+  const first = erfw ? 'Bank an Umsatzerlöse' : 'Bank an PRAP';
+  const bk = erfw ? BOOK([['Umsatzerlöse', rest]], [['PRAP', rest]], ['Umsatzerlöse ' + A(lfd), 'PRAP ' + A(lfd), 'ARAP ' + A(rest)]) : BOOK([['PRAP', lfd]], [['Umsatzerlöse', lfd]], ['PRAP ' + A(rest), 'Umsatzerlöse ' + A(rest), 'ARAP ' + A(lfd)]);
+  return {
+    q: T`Geschäftsjahr = Kalenderjahr. Ein Kunde schließt am 1. ${mn} ein Software-Abo über 12 Monate ab und zahlt die Jahresgebühr von ${E(J)} sofort. Gebucht wurde „${first}, ${A(J)}“. Wie hoch ist der Ertrag des laufenden Jahres, wie hoch der PRAP am 31.12.? Welche Buchung ist am 31.12. nötig?${bookHint}`,
+    fields: [numE('Ertrag lfd. Jahr =', lfd), numE('PRAP 31.12. =', rest), bk],
+    sol: T`Ertrag ${A(J)} × ${13 - m}/12 = ${A(lfd)}; abzugrenzen ${A(rest)}. Buchung 31.12.: ${erfw ? bookStr([['Umsatzerlöse', rest]], [['PRAP', rest]]) : bookStr([['PRAP', lfd]], [['Umsatzerlöse', lfd]])}.`,
+    steps: [S('Monate zuordnen', 'Monate im lfd. Jahr / 12', [numE('Ertrag lfd. Jahr =', lfd)], `${13 - m} von 12 Monaten`), S('Abgrenzungsposten', 'Rest fürs Folgejahr', [numE('PRAP 31.12. =', rest)], ''), S('Anpassungsbuchung', erfw ? 'zu viel Ertrag → korrigieren' : 'verdienten Teil als Ertrag', [bk], '')]
+  };
+}, { st: true, nv: 4 });
+G3('tkonto', 'e-abschl', 'Konto saldieren & abschließen', () => {
+  const t = pick([['Kasse', 'Aktivkonto'], ['Bank', 'Aktivkonto'], ['Vorräte', 'Aktivkonto'], ['Verbindlichkeiten LuL', 'Passivkonto'], ['Bankdarlehen', 'Passivkonto'], ['Mietaufwand', 'Aufwandskonto'], ['Löhne', 'Aufwandskonto'], ['Umsatzerlöse', 'Ertragskonto'], ['Zinserträge', 'Ertragskonto']]), [k, typ] = t;
+  const mainS = typ === 'Aktivkonto' || typ === 'Aufwandskonto', erf = typ === 'Aufwandskonto' || typ === 'Ertragskonto';
+  const big = Array.from({ length: R(2, 4) }, () => rA(50, 900, 10)), small = Array.from({ length: R(1, 3) }, () => rA(20, 300, 10));
+  if (!erf) big[0] += rA(500, 2000, 100);
+  while (sum(small) >= sum(big)) small.pop();
+  const sal = sum(big) - sum(small), lb = (a, i) => [(i === 0 && !erf ? 'AB' : ''), a];
+  const S1 = mainS ? big.map(lb) : small.map(a => ['', a]), H1 = mainS ? small.map(a => ['', a]) : big.map(lb);
+  const ctr = erf ? 'GuV-Konto' : 'SBK', sb = mainS ? [[ctr, sal]] : [[k, sal]], hb = mainS ? [[k, sal]] : [[ctr, sal]];
+  const bk = BOOK(sb, hb, [(erf ? 'SBK ' : 'GuV-Konto ') + A(sal), 'Eigenkapital ' + A(sal)]);
+  return {
+    q: T`Schließe das Konto ab: Berechne den Saldo, gib an, auf welcher Seite er eingetragen wird, und bilde die Abschlussbuchung.${tkonto(k, S1, H1, typ)}${bookHint}`,
+    fields: [numE('Saldo =', sal), mc('Saldo steht', mainS ? 'im Haben' : 'im Soll', [mainS ? 'im Soll' : 'im Haben']), bk],
+    sol: T`Summe ${mainS ? 'Soll' : 'Haben'} ${A(sum(big))} − Summe ${mainS ? 'Haben' : 'Soll'} ${A(sum(small))} = ${A(sal)}, eingetragen auf der kleineren Seite (${mainS ? 'Haben' : 'Soll'}). ${erf ? 'Erfolgskonten werden über das GuV-Konto' : 'Bestandskonten werden über das Schlussbilanzkonto'} abgeschlossen: ${bookStr(sb, hb)}.`,
+    steps: [S('Seiten summieren', 'Summe Soll und Summe Haben', [numE('Summe Soll =', sum(mainS ? big : small)), numE('Summe Haben =', sum(mainS ? small : big))], ''), S('Saldo', 'größere − kleinere Summe, Eintrag auf der kleineren Seite', [numE('Saldo =', sal), mc('Saldo steht', mainS ? 'im Haben' : 'im Soll', [mainS ? 'im Soll' : 'im Haben'])], ''),
+      S('Abschlussbuchung', erf ? 'über das GuV-Konto' : 'über das SBK', [bk], '')]
+  };
+}, { st: true, nv: 4 });
+G3('guv_abschluss', 'e-abschl', 'Erfolgskonten über GuV abschließen', () => {
+  const ertr = [['Umsatzerlöse', rA(2000, 20000, 100)], ['Zinserträge', rA(50, 1500, 10)]], auf = [['Umsatzkosten', rA(1000, 14000, 100)], ['Mietaufwand', rA(200, 3000, 50)], ['Löhne', rA(500, 6000, 50)]];
+  const sE = sum(ertr.map(e => e[1])), sA = sum(auf.map(e => e[1])), G = sE - sA, EK0 = rA(5000, 50000, 1000), gew = G >= 0;
+  const bk = gew ? BOOK([['GuV-Konto', G]], [['Eigenkapital', G]], ['SBK ' + A(Math.abs(G)), 'Umsatzerlöse ' + A(Math.abs(G))]) : BOOK([['Eigenkapital', -G]], [['GuV-Konto', -G]], ['SBK ' + A(Math.abs(G)), 'Umsatzerlöse ' + A(Math.abs(G))]);
+  return {
+    q: T`Salden der Erfolgskonten: ${ertr.concat(auf).map(e => `${e[0]} ${A(e[1])}`).join(', ')}. Eigenkapital (Anfangsbestand) ${A(EK0)}. Ermittle das Ergebnis, das Eigenkapital nach Abschluss und buche den Saldo des GuV-Kontos.${bookHint}`,
+    fields: [numE(gew ? 'Gewinn =' : 'Ergebnis =', G), numE('EK nach Abschluss =', EK0 + G), bk],
+    sol: T`Erträge ${A(sE)} − Aufwendungen ${A(sA)} = ${A(G)} (${gew ? 'Gewinn' : 'Verlust'}). EK ${A(EK0)} ${gew ? '+' : '−'} ${A(Math.abs(G))} = ${A(EK0 + G)}. Buchung: ${gew ? bookStr([['GuV-Konto', G]], [['Eigenkapital', G]]) : bookStr([['Eigenkapital', -G]], [['GuV-Konto', -G]])}.`,
+    steps: [S('Erträge und Aufwendungen summieren', '', [numE('Summe Erträge =', sE), numE('Summe Aufwendungen =', sA)], ''), S('Saldo des GuV-Kontos', 'Erträge − Aufwendungen', [numE(gew ? 'Gewinn =' : 'Ergebnis =', G)], gew ? 'positiv = Gewinn' : 'negativ = Verlust'),
+      S('Übertrag aufs Eigenkapital', gew ? 'GuV-Konto an Eigenkapital' : 'Eigenkapital an GuV-Konto', [numE('EK nach Abschluss =', EK0 + G), bk], '')]
+  };
+}, { st: true, nv: 2 });
+MCQ3('abschlmc', 'e-abschl', 'Verständnis: Abschluss & Abgrenzung', [
+  ['Wo wird der Saldo eines Kontos eingetragen?', 'auf der Seite mit der kleineren Summe', ['immer im Soll', 'immer im Haben', 'auf der Seite mit der größeren Summe']],
+  ['Welche Konten werden zuerst abgeschlossen?', 'die Erfolgskonten (über das GuV-Konto)', ['die Bestandskonten', 'das Eigenkapitalkonto', 'das SBK']],
+  ['Wohin wird der Saldo des GuV-Kontos übertragen?', 'auf das Eigenkapitalkonto', ['auf das SBK', 'auf das Kassenkonto', 'auf das EBK']],
+  ['Wie lautet die Abschlussbuchung eines Aktivkontos „Kasse“?', 'SBK an Kasse', ['Kasse an SBK', 'GuV-Konto an Kasse', 'Kasse an Eigenkapital']],
+  ['Wie lautet die Abschlussbuchung bei einem Verlust?', 'Eigenkapital an GuV-Konto', ['GuV-Konto an Eigenkapital', 'SBK an GuV-Konto', 'Verlust an Kasse']],
+  ['Was ist die angepasste Saldenbilanz?', 'die Saldenbilanz nach Korrekturen (Abschreibungen, Abgrenzungen, Fehlerkorrekturen)', ['die Summenbilanz', 'die Eröffnungsbilanz', 'die Steuerbilanz']],
+  ['Ein Unternehmen zahlt im Dezember die Miete für Januar. Welcher Posten entsteht am 31.12.?', 'ARAP (aktiver Rechnungsabgrenzungsposten)', ['PRAP', 'Rückstellung', 'Umsatzerlös']],
+  ['Ein Kunde zahlt im Dezember im Voraus, geliefert wird im Januar. Was wird am 31.12. ausgewiesen?', 'ein PRAP bzw. nach IFRS 15 eine Vertragsverbindlichkeit', ['ein Umsatzerlös', 'ein ARAP', 'eine Forderung']],
+  ['Meint Periodenabgrenzung nur ARAP und PRAP?', 'Nein – im Grunde betrifft sie alle Bilanzposten (z. B. auch Abschreibungen)', ['Ja, ausschließlich', 'Nur Rückstellungen', 'Nur Umsatzerlöse']],
+  ['Woraus wird die Schlussbilanz erstellt?', 'aus der (angepassten) Saldenbilanz', ['aus der Eröffnungsbilanz', 'aus dem Grundbuch direkt', 'aus der Kapitalflussrechnung']],
+  ['Wann dürfen Umsatzerlöse aus einer Kundenanzahlung erfasst werden?', 'erst bei Lieferung (Übergang von Chancen und Risiken bzw. Kontrolle)', ['bei Zahlungseingang', 'bei Vertragsschluss', 'am Jahresende']]
+]);
+
+/* ---------------------------------------------------------------- Ansatz-Training */
+AZ('az_eb_buchung', 'e-buchung', 'formel', () => {
+  let g; do { g = pick(GVT)(); } while (g.s.length !== 1 || g.h.length !== 1);
+  const [s, h] = [g.s[0], g.h[0]], alt = g.x.filter(Boolean)[0].replace(/ [\d.,]+$/, '');
+  return azMC(T`${g.t} Welcher Buchungssatz ist richtig?`, `${s[0]} an ${h[0]}, ${A(s[1])}`, [`${h[0]} an ${s[0]}, ${A(s[1])}`, `${s[0]} an ${alt}, ${A(s[1])}`, `${alt} an ${h[0]}, ${A(s[1])}`].filter((x, i, a) => a.indexOf(x) === i && x !== `${s[0]} an ${h[0]}, ${A(s[1])}`), T`Soll: ${s[0]} · Haben: ${h[0]}.`);
+});
+AZ('az_eb_kfr', 'e-kfr', 'ordnen', () => azOrder(T`Wie ermittelst du den Netto-Cashflow nach der indirekten Methode?`, [
+  'Startpunkt: Gewinn der Periode', 'Abschreibungen (Aufwand ohne Auszahlung) addieren', 'Veränderungen im Working Capital korrigieren (Vorräte, Forderungen, Verbindlichkeiten LuL)', '= Cashflow aus betrieblicher Tätigkeit', 'Cashflow aus Investitionstätigkeit (Kauf/Verkauf von Sachanlagen)', 'Cashflow aus Finanzierungstätigkeit (EK, Kredite, Dividenden)', 'Summe = Veränderung der Zahlungsmittel']));
+AZ('az_eb_abschluss', 'e-abschl', 'ordnen', () => azOrder(T`Bring die Schritte des Kontenabschlusses in die richtige Reihenfolge.`, [
+  'Anfangsbestände über das EBK eröffnen', 'Laufende Geschäftsvorfälle buchen', 'Soll- und Habenseiten summieren (Summenbilanz)', 'Anpassungsbuchungen (Abschreibung, Abgrenzung)', 'Erfolgskonten über das GuV-Konto abschließen', 'Saldo des GuV-Kontos aufs Eigenkapital übertragen', 'Bestandskonten über das SBK abschließen']));
+AZ('az_eb_abgrenz', 'e-abschl', 'formel', () => {
+  const J = rA(1200, 24000, 1200), m = R(3, 11), lfd = J * (13 - m) / 12, rest = J - lfd;
+  const mn = ['', '', '', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November'][m];
+  return azMC(T`Versicherungsbeitrag ${E(J)} für 12 Monate ab 1. ${mn}, gebucht als „Versicherungsaufwand an Bank“. Welche Buchung ist am 31.12. nötig?`, `ARAP an Versicherungsaufwand, ${A(rest)}`, [`Versicherungsaufwand an ARAP, ${A(lfd)}`, `ARAP an Versicherungsaufwand, ${A(lfd)}`, `PRAP an Versicherungsaufwand, ${A(rest)}`].filter(x => x !== `ARAP an Versicherungsaufwand, ${A(rest)}`), T`Zu viel Aufwand gebucht: der Teil fürs Folgejahr (${m - 1} Monate) wird als ARAP aktiviert.`);
+});
+AZ('az_eb_bilgl', 'e-bilanz', 'zuordnen', () => {
+  const VL = rA(300, 3000, 1), VK = rA(200, 2000, 1), BS = VL + VK, SL = rA(100, Math.floor(BS * 0.4), 1), SK = rA(100, Math.floor(BS * 0.35), 1);
+  return azAssign(T`„Langfristiges Vermögen ${A(VL)}, kurzfristiges Vermögen ${A(VK)}, langfristige Schulden ${A(SL)}, kurzfristige Schulden ${A(SK)}. Wie hoch ist das Eigenkapital?“`,
+    T`EK = (V_L + V_K) - S_L - S_K`, [[T`\(V_L\)`, A(VL)], [T`\(V_K\)`, A(VK)], [T`\(S_L\)`, A(SL)], [T`\(S_K\)`, A(SK)]], [A(BS), A(BS - SL - SK)], 'Vermögen = Eigenkapital + Schulden → EK als Residualgröße.');
+});
+AZ('az_eb_ust', 'e-ust', 'formel', () => {
+  const Br = rA(1190, 23800, 119);
+  return azMC(T`Ein Verkauf erfolgt für ${E(Br)} <b>brutto</b> (19 % USt). Wie berechnest du die Umsatzsteuer?`, T`\(${A(Br)} - \frac{${A(Br)}}{1{,}19}\)`, [T`\(${A(Br)}\cdot 0{,}19\)`, T`\(\frac{${A(Br)}}{0{,}19}\)`, T`\(${A(Br)}\cdot 1{,}19 - ${A(Br)}\)`], 'Vom Brutto zuerst auf netto: brutto/1,19 – die USt ist die Differenz.');
+});
+
+/* ---------------------------------------------------------------- Lexikon */
+LEX_CATS.push({ id: 'ebg', name: 'Rechnungslegung', subj: 'eb' }, { id: 'ebb', name: 'Buchführung & Steuern', subj: 'eb' }, { id: 'eba', name: 'Abkürzungen', subj: 'eb' });
+const EBLEX = (cat, items) => items.forEach(([term, def, f]) => LEX.push({ id: 'eb' + cat + ':' + term.replace(/[^a-zA-Z0-9äöüÄÖÜß]+/g, ''), cat, term, def, f: f || '', subj: 'eb' }));
+EBLEX('ebg', [
+  ['Externes Rechnungswesen', 'Rechnungswesen für außenstehende Adressaten (Investoren, Gläubiger), folgt gesetzlichen Regeln (HGB, IFRS).'],
+  ['Internes Rechnungswesen', 'Kostenrechnung und Controlling für das Management, ohne gesetzliche Vorgaben.'],
+  ['Informationsfunktion', 'Rechnungszweck: entscheidungsnützliche Informationen über Vermögens-, Finanz- und Ertragslage bereitstellen.'],
+  ['Zahlungsbemessungsfunktion', 'Rechnungszweck: Bemessungsgrundlage für gewinnabhängige Zahlungen wie Steuern und Dividenden.'],
+  ['Stewardship', 'Rechenschaft des Managements über den Umgang mit anvertrauten Ressourcen; nach IASB Teil der Informationsfunktion.'],
+  ['True and fair view', 'Ein den tatsächlichen Verhältnissen entsprechendes Bild der Vermögens-, Finanz- und Ertragslage (§ 264 (2) HGB).'],
+  ['Einzelabschluss', 'Abschluss eines rechtlich selbstständigen Unternehmens; in Deutschland nach HGB, Grundlage für Ausschüttung und Steuern.'],
+  ['Konzernabschluss', 'Abschluss von Mutter- und Tochterunternehmen, als wären sie ein einziges Unternehmen (Einheitstheorie).'],
+  ['Konsolidierung', 'Zusammenfassen der Einzelabschlüsse im Konzern und Eliminieren konzerninterner Beziehungen (z. B. Beteiligungen).'],
+  ['Maßgeblichkeitsprinzip', 'Die steuerliche Gewinnermittlung knüpft an den handelsrechtlichen Einzelabschluss an (§ 5 (1) EStG).'],
+  ['Kapitalmarktorientiert', 'Unternehmen, deren Wertpapiere (Aktien oder Anleihen) an einem geregelten EU-Markt gehandelt werden – Konzernabschluss nach IFRS Pflicht.'],
+  ['Bilanzpolitik', 'Gezielte Beeinflussung der Rechnungslegung durch Wahlrechte und Ermessensspielräume, z. B. zur Gewinnminimierung oder -glättung.'],
+  ['Big Bath (taking a bath)', 'Bilanzpolitik: bewusst hohen Verlust auf einmal ausweisen, z. B. beim Wechsel des CEO.'],
+  ['Target Beating', 'Bilanzpolitik: das Ergebnis so steuern, dass Prognosen oder Ziele knapp übertroffen werden.'],
+  ['Bilanz', 'Gegenüberstellung von Vermögenswerten (Aktiva) und Finanzierung durch Eigenkapital und Schulden (Passiva) zu einem Stichtag.'],
+  ['Aktiva', 'Linke Bilanzseite: Vermögenswerte, zeigt die Investitionen (Mittelverwendung).'],
+  ['Passiva', 'Rechte Bilanzseite: Eigenkapital und Schulden, zeigt die Finanzierung (Mittelherkunft).'],
+  ['Eigenkapital', 'Residualgröße: Vermögenswerte minus Schulden (Reinvermögen); kein Rückzahlungsanspruch.', T`EK = \text{Vermögen} - \text{Schulden}`],
+  ['Bilanzgleichung', 'Vermögen = Eigenkapital + Schulden; Aktiva und Passiva ergeben dieselbe Bilanzsumme.', T`V_K + V_L = EK + S_K + S_L`],
+  ['Eigenkapitalquote', 'Anteil des Eigenkapitals an der Bilanzsumme.', T`\frac{EK}{\text{Bilanzsumme}}`],
+  ['Gesamtergebnis', 'Gewinn oder Verlust (GuV) plus sonstiges Ergebnis (OCI).'],
+  ['Sonstiges Ergebnis', 'Erträge und Aufwendungen aus bestimmten Neubewertungen, die nicht in die GuV gehen (Other Comprehensive Income).'],
+  ['Recycling', 'Spätere Umgliederung von im OCI erfassten Beträgen in die GuV (reklassifizierbar).'],
+  ['Bruttoergebnis', 'Umsatzerlöse minus Kosten der Umsatzerlöse.'],
+  ['Top Line / Bottom Line', 'Umsatzerlöse (erste Zeile der GuV) bzw. Ergebnis nach Steuern (letzte Zeile).'],
+  ['Eigenkapitalveränderungsrechnung', 'Zeigt die Veränderung der EK-Positionen durch Gesamtergebnis und Transaktionen mit Eigentümern.'],
+  ['Artikulation', 'Technische Verbindung der Abschlussbestandteile (Bilanz, Gesamterfolg, KFR, EK-Veränderung).'],
+  ['Anhang', 'Erläutert die Rechenwerke, z. B. Bilanzierungs- und Bewertungsmethoden; Bestandteil eines IFRS-Abschlusses.'],
+  ['Lagebericht', 'Ergänzt den Abschluss um Chancen, Risiken und voraussichtliche Entwicklung; nach HGB/EU-Recht gefordert, nicht in IFRS geregelt.'],
+  ['Doppelte Wesentlichkeit', 'ESRS-Prinzip: Ein Nachhaltigkeitsaspekt ist wesentlich bei wesentlichen Auswirkungen auf Mensch/Umwelt (inside-out) oder finanzieller Wesentlichkeit (outside-in).'],
+  ['Kapitalflussrechnung', 'Erklärt die Veränderung der Zahlungsmittel durch operative, Investitions- und Finanzierungstätigkeit.'],
+  ['Indirekte Methode', 'Ermittlung des operativen Cashflows ausgehend vom Gewinn, bereinigt um nicht zahlungswirksame Posten und Working Capital.'],
+  ['Working Capital', 'Kurzfristige Vermögenswerte minus kurzfristige Verbindlichkeiten; operativ v. a. Vorräte, Forderungen LuL, Verbindlichkeiten LuL.'],
+  ['Netto-Cashflow', 'Summe aus CFO, CFI und CFF = Veränderung der Zahlungsmittel.']
+]);
+EBLEX('ebb', [
+  ['Buchführung', 'Laufende, systematische, in Geld bewertete und belegmäßige Erfassung von Geschäftsvorfällen.'],
+  ['Abschlussposten', 'Die fünf Elemente: Vermögenswerte, Schulden, Eigenkapital, Ertrag, Aufwand.'],
+  ['Bestandskonto', 'Aus der Bilanz abgeleitetes Konto mit Anfangsbestand (aktiv oder passiv).'],
+  ['Erfolgskonto', 'Aufwands- oder Ertragskonto, startet bei 0, Unterkonto des Eigenkapitals.'],
+  ['Soll', 'Linke Kontoseite (Debit): Zugänge auf Aktivkonten, Abgänge auf Passivkonten, Aufwand.'],
+  ['Haben', 'Rechte Kontoseite (Kredit): Abgänge auf Aktivkonten, Zugänge auf Passivkonten, Ertrag.'],
+  ['Doppik', 'Doppelte Buchführung: Jeder Vorfall wird im Soll und im Haben in gleicher Höhe erfasst.'],
+  ['Buchungssatz', 'Kurzanweisung „Soll an Haben“ mit Betrag, z. B. Vorräte an Kasse, 1.000.'],
+  ['Grundbuch (Journal)', 'Chronologische Erfassung aller Buchungssätze mit laufender Nummer, Datum und Beleg.'],
+  ['Aktivtausch', 'Ein Aktivposten nimmt zu, ein anderer ab; Bilanzsumme bleibt gleich.'],
+  ['Passivtausch', 'Ein Passivposten nimmt zu, ein anderer ab; Bilanzsumme bleibt gleich.'],
+  ['Bilanzverlängerung', 'Aktiv-Passiv-Mehrung: Aktiva und Passiva steigen um denselben Betrag.'],
+  ['Bilanzverkürzung', 'Aktiv-Passiv-Minderung: Aktiva und Passiva sinken um denselben Betrag.'],
+  ['Umsatzkosten', 'Aufwand in Höhe des Einstandswerts der verkauften Waren bzw. der Herstellungskosten der verkauften Erzeugnisse.'],
+  ['Gemischtes Konto', 'Konto mit Bestands- und Erfolgsbuchungen, z. B. das gemischte Warenkonto.'],
+  ['Kumulierte Abschreibungen', 'Korrekturposten zur Aktivseite: summierte Abschreibungen, Zugänge im Haben.'],
+  ['Saldo', 'Differenz zwischen Soll- und Habenseite eines Kontos, eingetragen auf der kleineren Seite.'],
+  ['Summenbilanz', 'Aufstellung der Soll- und Habensummen aller Konten.'],
+  ['Saldenbilanz', 'Aufstellung der Salden aller Konten; nach Anpassungen die angepasste Saldenbilanz.'],
+  ['GuV-Konto', 'Sammelkonto für die Salden der Erfolgskonten; sein Saldo (Gewinn/Verlust) geht aufs Eigenkapital.'],
+  ['Periodenabgrenzung', 'Aufwand und Ertrag der Periode zuordnen, in der sie wirtschaftlich entstehen – unabhängig von der Zahlung.'],
+  ['Umsatzsteuer', 'Verkehrsteuer auf Umsätze (19 %, ermäßigt 7 %), getragen vom Endverbraucher; erhaltene USt ist eine Verbindlichkeit.'],
+  ['Vorsteuer', 'Beim Einkauf gezahlte Umsatzsteuer; Forderung gegen das Finanzamt.'],
+  ['Zahllast', 'An das Finanzamt abzuführender Betrag: Umsatzsteuer minus Vorsteuer.', T`\text{Zahllast} = \text{USt} - \text{VSt}`],
+  ['Steuerdestinatar', 'Wer eine Steuer wirtschaftlich tragen soll – bei der USt der Endverbraucher.'],
+  ['Steuer (§ 3 AO)', 'Geldleistung ohne Gegenleistung, hoheitlich auferlegt zur Erzielung von Einnahmen; Gebühren und Beiträge sind keine Steuern.'],
+  ['Latente Steuern', 'Steuerabgrenzung für temporäre Differenzen zwischen Handels-/IFRS-Bilanz und Steuerbilanz: Differenz × Steuersatz.'],
+  ['Temporäre Differenz', 'Unterschied zwischen Buchwert in Handels- und Steuerbilanz, der sich spätestens beim Abgang auflöst.']
+]);
+EBLEX('eba', [
+  ['IFRS', 'International Financial Reporting Standards – vom IASB herausgegebene internationale Rechnungslegungsstandards.'],
+  ['IAS', 'International Accounting Standards – ältere Standards des IASB-Vorgängers, gelten teils weiter (z. B. IAS 16).'],
+  ['IASB', 'International Accounting Standards Board – Standardsetzer der IFRS.'],
+  ['IFRIC', 'IFRS Interpretations Committee – veröffentlicht offizielle Interpretationen zu den IFRS (früher SIC).'],
+  ['HGB', 'Handelsgesetzbuch – Grundlage der deutschen Rechnungslegung, v. a. für den Einzelabschluss.'],
+  ['GoB', 'Grundsätze ordnungsmäßiger Buchführung – unbestimmter Rechtsbegriff, nur teilweise im HGB kodifiziert.'],
+  ['GuV', 'Gewinn- und Verlustrechnung – Gegenüberstellung von Erträgen und Aufwendungen einer Periode.'],
+  ['OCI', 'Other Comprehensive Income – sonstiges Ergebnis: Neubewertungen, die nicht in die GuV gehen.'],
+  ['AK/HK', 'Anschaffungs- bzw. Herstellungskosten – Wert bei der Erstbewertung von Vermögenswerten.'],
+  ['LuL (L&L)', 'Lieferungen und Leistungen, z. B. Forderungen LuL und Verbindlichkeiten LuL.'],
+  ['EK / FK', 'Eigenkapital / Fremdkapital.'],
+  ['ARAP', 'Aktiver Rechnungsabgrenzungsposten – Vorauszahlung des Unternehmens für Aufwand des Folgejahres.'],
+  ['PRAP', 'Passiver Rechnungsabgrenzungsposten – im Voraus erhaltene Zahlung für Ertrag des Folgejahres (IFRS 15: Vertragsverbindlichkeit).'],
+  ['EBK', 'Eröffnungsbilanzkonto – Gegenkonto für das Eintragen der Anfangsbestände.'],
+  ['SBK', 'Schlussbilanzkonto – nimmt die Salden der Bestandskonten auf.'],
+  ['USt', 'Umsatzsteuer (auch Mehrwertsteuer).'],
+  ['VSt', 'Vorsteuer – beim Einkauf gezahlte Umsatzsteuer.'],
+  ['AO', 'Abgabenordnung – enthält u. a. den Steuerbegriff (§ 3 AO).'],
+  ['EStG', 'Einkommensteuergesetz – regelt u. a. die Maßgeblichkeit (§ 5 (1) EStG) und die AfA.'],
+  ['AfA', 'Absetzung für Abnutzung – steuerlicher Begriff für Abschreibung.'],
+  ['ESt / KSt / GewSt', 'Einkommensteuer / Körperschaftsteuer / Gewerbesteuer – Ertragsteuern.'],
+  ['BilMoG', 'Bilanzrechtsmodernisierungsgesetz – hat u. a. die umgekehrte Maßgeblichkeit abgeschafft.'],
+  ['AktG', 'Aktiengesetz – u. a. Aufstellung (Vorstand) und Feststellung (Aufsichtsrat) des Abschlusses.'],
+  ['PublG', 'Publizitätsgesetz – Rechnungslegungspflichten für große Unternehmen, die keine Kapitalgesellschaft sind.'],
+  ['MU / TU', 'Mutterunternehmen / Tochterunternehmen im Konzern.'],
+  ['ESRS', 'European Sustainability Reporting Standards – Standards für den Nachhaltigkeitsbericht.'],
+  ['ESG', 'Environment, Social, Governance – Umwelt, Soziales und Unternehmensführung.'],
+  ['EFRAG', 'European Financial Reporting Advisory Group – beauftragt mit der Entwicklung der ESRS, berät zur Übernahme der IFRS in EU-Recht.'],
+  ['ISSB', 'International Sustainability Standards Board – Standardsetzer für Nachhaltigkeitsberichterstattung bei der IFRS Foundation.'],
+  ['GRI', 'Global Reporting Initiative – verbreitete Standards zur Nachhaltigkeitsberichterstattung.'],
+  ['DRS', 'Deutsche Rechnungslegungs Standards – private deutsche Standards (DRSC).'],
+  ['IDW', 'Institut der Wirtschaftsprüfer – veröffentlicht berufsständische Verlautbarungen.'],
+  ['BaFin', 'Bundesanstalt für Finanzdienstleistungsaufsicht – u. a. Bilanzkontrolle (Enforcement).'],
+  ['KFR', 'Kapitalflussrechnung.'],
+  ['CFO', 'Cash Flow from Operating Activities – Cashflow aus betrieblicher (operativer) Tätigkeit.'],
+  ['CFI', 'Cash Flow from Investing Activities – Cashflow aus Investitionstätigkeit.'],
+  ['CFF', 'Cash Flow from Financing Activities – Cashflow aus Finanzierungstätigkeit.'],
+  ['EBIT', 'Earnings before Interest and Taxes – operatives Ergebnis vor Zinsen und Steuern.'],
+  ['EBITDA', 'Earnings before Interest, Taxes, Depreciation and Amortization – EBIT plus Abschreibungen.'],
+  ['EBT', 'Earnings before Taxes – Ergebnis vor Steuern.'],
+  ['PPE', 'Property, Plant and Equipment – Sachanlagen (IAS 16).'],
+  ['PPA', 'Purchase Price Allocation – Kaufpreisallokation bei Unternehmenserwerben.'],
+  ['CGU', 'Cash Generating Unit – zahlungsmittelgenerierende Einheit (Ebene des Wertminderungstests).'],
+  ['FV', 'Fair Value – beizulegender Zeitwert (IFRS 13).'],
+  ['AC', 'Amortised Cost – fortgeführte Anschaffungskosten (Bewertungskategorie nach IFRS 9).'],
+  ['FVOCI', 'Fair Value through OCI – Bewertung zum Fair Value, Änderungen im sonstigen Ergebnis.'],
+  ['FVTPL', 'Fair Value through Profit or Loss – Bewertung zum Fair Value, Änderungen in der GuV.'],
+  ['EIR', 'Effective Interest Rate – Effektivzinssatz der Effektivzinsmethode.'],
+  ['ECL', 'Expected Credit Loss – erwarteter Kreditverlust (Risikovorsorge nach IFRS 9).'],
+  ['POCI', 'Purchased or Originated Credit-Impaired – bereits bei Erwerb/Ausgabe wertgeminderte finanzielle Vermögenswerte.'],
+  ['RHB', 'Roh-, Hilfs- und Betriebsstoffe (Vorräte).'],
+  ['FIFO', 'First In, First Out – Verbrauchsfolgeverfahren: zuerst gekaufte Vorräte gelten als zuerst verbraucht.'],
+  ['LIFO', 'Last In, First Out – zuletzt gekaufte Vorräte gelten als zuerst verbraucht; nach IFRS verboten, nach HGB erlaubt.'],
+  ['CCC', 'Cash Conversion Cycle – Dauer vom Mittelabfluss für Vorräte bis zum Zahlungseingang vom Kunden (DIO + DSO − DPO).'],
+  ['DSO / DIO / DPO', 'Days Sales Outstanding / Days Inventory Outstanding / Days Payables Outstanding – Kundenziel, Lagerdauer, Lieferantenziel in Tagen.'],
+  ['ROA', 'Return on Assets – Gesamtkapitalrendite.'],
+  ['ND', 'Nutzungsdauer eines Vermögenswerts.'],
+  ['BW', 'Buchwert – Wert, mit dem ein Posten in der Bilanz steht.']
+]);
+LEXQ('lexq_eb', 'e-lex', 'eb');
+
+"use strict";
 /* ============ Taschenrechner (offline, über jeder Aufgabe) ============ */
 const CALC = { expr: '', ans: null, hist: '', fresh: false, target: null, open: false };
 const calcPretty = e => e.replace(/sqrt\(/g, '√(').replace(/exp\(/g, 'e^(').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/\./g, ',');
@@ -4674,11 +5475,33 @@ function calcFab(show) {
 "use strict";
 /* ============ Uni-Lernapp: Fächer-Startseite & Klausur-Countdown ============ */
 const SUBJECTS = [
-  { id: 'mathe', title: 'Mathematik & Statistik', go: '#/m', icon: 'fn', style: '--acc:#8b7bff;--accb:#60a5fa',
-    sub: () => `${CHAPTERS.length} Kapitel · ${TOPICS.length} Unterthemen`, progress: () => sum(CHAPTERS.map(c => chapterProgress(c.id))) / CHAPTERS.length },
-  { id: 'eb', title: 'Externe Berichterstattung', go: null, icon: 'book', style: '--acc:#fbbf24;--accb:#10b981',
-    sub: () => 'HGB & IFRS · Inhalte folgen im nächsten Update', progress: () => 0 }
+  { id: 'mathe', title: 'Mathematik & Statistik', short: 'Mathe & Statistik', hero: 'BA Mathematik und Statistik · Frankfurt School', go: '#/m', icon: 'fn', style: '--acc:#8b7bff;--accb:#60a5fa',
+    sub: () => `${CHAPTERS.filter(c => !c.subj).length} Kapitel · ${TOPICS.filter(t => !chapterOf(t.ch).subj).length} Unterthemen`, progress: () => { const cs = CHAPTERS.filter(c => !c.subj); return sum(cs.map(c => chapterProgress(c.id))) / cs.length; } },
+  { id: 'eb', title: 'Externe Berichterstattung', short: 'Externe Berichterstattung', hero: 'HGB & IFRS · Prof. Dr. Jörg R. Werner · Frankfurt School', go: '#/e', icon: 'book', style: '--acc:#fbbf24;--accb:#10b981',
+    sub: () => `${CHAPTERS.filter(c => c.subj === 'eb').length} Kapitel · ${TOPICS.filter(t => chapterOf(t.ch).subj === 'eb').length} Unterthemen`, progress: () => { const cs = CHAPTERS.filter(c => c.subj === 'eb'); return cs.length ? sum(cs.map(c => chapterProgress(c.id))) / cs.length : 0; },
+    note: 'Aktuell enthalten: Kapitel 0–2. Kapitel 3–6 (HGB & IFRS, operative Vermögenswerte, Finanzinstrumente & Rückstellungen, Ertragslage) folgen.' }
 ];
+/* ---------- aktuelles Fach ---------- */
+let SUBJ = (() => { try { return sessionStorage.getItem('subj') || 'mathe'; } catch (e) { return 'mathe'; } })();
+const chSubj = c => (c && c.subj) || 'mathe';
+const topicSubj = tid => { const t = TOPICS.find(x => x.id === tid); return t ? chSubj(CHAPTERS.find(c => c.id === t.ch)) : 'mathe'; };
+const genSubj = g => topicSubj(g.topic);
+const subjChapters = () => CHAPTERS.filter(c => chSubj(c) === SUBJ);
+const subjHome = () => SUBJ === 'eb' ? '#/e' : '#/m';
+const LEX_TOPIC = { mathe: 'g-lex', eb: 'e-lex' };
+const isLexT = tid => tid === 'g-lex' || tid === 'e-lex';
+const lexTopic = () => LEX_TOPIC[SUBJ];
+const lexAll = () => lexOfSubj(SUBJ);
+const lexCatsS = () => LEX_CATS.filter(c => (c.subj || 'mathe') === SUBJ);
+function setSubj(parts) {
+  let s = SUBJ;
+  if (parts[0] === 'm' || parts[0] === 'formeln') s = 'mathe';
+  else if (parts[0] === 'e') s = 'eb';
+  else if (parts[0] === 'k' && CHAPTERS.find(c => c.id === +parts[1])) s = chSubj(CHAPTERS.find(c => c.id === +parts[1]));
+  else if (parts[0] === 't' && TOPICS.find(t => t.id === parts[1])) s = topicSubj(parts[1]);
+  else if (parts[0] === 'test' && parts[1] === 'run' && Store.d.activeTest && Store.d.activeTest.items) s = Store.d.activeTest.subj || 'mathe';
+  SUBJ = s; try { sessionStorage.setItem('subj', s); } catch (e) { }
+}
 const UNI_KEY = 'uni-lernapp-v1';
 const Uni = {
   d: null,
@@ -4710,7 +5533,7 @@ function viewUni() {
   return header('Uni-Lernapp', null) + `
   <div class="hero"><p>BWL · Frankfurt School</p></div>
   ${a ? `<div class="glass kcard kt" style="margin-bottom:14px;border-color:var(--acc)" data-go="#/test/run">
-    <div class="row"><div class="ico">${ICONS.test}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Mathe-Test fortsetzen</h3>
+    <div class="row"><div class="ico">${ICONS.test}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">${(a.subj || 'mathe') === 'eb' ? 'EB' : 'Mathe'}-Test fortsetzen</h3>
     <div class="sub">Aufgabe ${(a.idx || 0) + 1} von ${a.items.length}</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div></div>` : ''}
   <div class="list">${SUBJECTS.map(s => {
     const p = s.progress();
@@ -4748,7 +5571,7 @@ const topicOf = id => TOPICS.find(t => t.id === id);
 
 /* Fortschritt eines Themas: Anteil richtiger der letzten Versuche je Aufgabentyp */
 function topicProgress(tid) {
-  if (tid === 'g-lex') return sum(LEX.map(e => Math.min(Store.d.lex[e.id] || 0, 4))) / (4 * LEX.length);
+  if (isLexT(tid)) { const L = lexOfSubj(topicSubj(tid)); return L.length ? sum(L.map(e => Math.min(Store.d.lex[e.id] || 0, 4))) / (4 * L.length) : 0; }
   const gs = gensOf(tid).filter(g => !g.az); if (!gs.length) return 0;
   return sum(gs.map(g => { const s = Store.d.g[g.id]; if (!s || !s.last.length) return 0; return sum(s.last) / 5; })) / gs.length;
 }
@@ -4759,58 +5582,59 @@ function ring(p, cls) {
   <circle cx="19" cy="19" r="${r}" fill="none" stroke="var(--acc)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c * p} ${c}" transform="rotate(-90 19 19)"/>
   <text x="19" y="23" text-anchor="middle" font-size="10" fill="var(--muted)">${Math.round(p * 100)}</text></svg>`;
 }
-function header(title, back, extra = '', home = '#/m') {
+function header(title, back, extra = '', home = subjHome()) {
   return `<header class="top">${back ? `<button class="ibtn" data-go="${back}" aria-label="Zurück">${ICONS.back}</button>` : ''}<h1>${title}</h1>${extra}${back && home ? `<button class="ibtn" data-go="${home}" aria-label="Start">${ICONS.home}</button>` : ''}</header>`;
 }
 
 /* ------------------------------------------------ Startseite */
 function viewHome() {
-  const last = Store.d.tests.slice(-1)[0];
-  return `<div class="k1" style="--acc:#8b7bff;--accb:#60a5fa">` + header('Mathe & Statistik', '#/', '', null) + `
-  <div class="hero"><p>BA Mathematik und Statistik · Frankfurt School</p>${examChip('mathe')}</div>
-  ${Store.d.activeTest && Store.d.activeTest.items ? (() => { const a = Store.d.activeTest, done = a.items.filter(it => it.ans && it.ans.some(x => x != null && x !== '')).length;
+  const S = SUBJECTS.find(x => x.id === SUBJ), M = SUBJ === 'mathe';
+  const last = Store.d.tests.filter(t => (t.subj || 'mathe') === SUBJ).slice(-1)[0];
+  return `<div style="${S.style}">` + header(S.short, '#/', '', null) + `
+  <div class="hero"><p>${S.hero}</p>${examChip(SUBJ)}</div>
+  ${Store.d.activeTest && Store.d.activeTest.items && (Store.d.activeTest.subj || 'mathe') === SUBJ ? (() => { const a = Store.d.activeTest, done = a.items.filter(it => it.ans && it.ans.some(x => x != null && x !== '')).length;
     return `<div class="glass kcard kt" style="margin-bottom:14px;border-color:var(--acc)" data-go="#/test/run">
     <div class="row"><div class="ico">${ICONS.test}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Test fortsetzen</h3>
     <div class="sub">Aufgabe ${(a.idx || 0) + 1} von ${a.items.length} · ${done} beantwortet · ${Math.round((a.elapsed || 0) / 60000)} min</div></div>
     <button class="btn" data-discard="1" style="padding:8px 12px;font-size:13px">Verwerfen</button></div></div>`; })() : ''}
-  <div class="grid cols">${CHAPTERS.map(c => `
+  <div class="grid cols">${subjChapters().map(c => `
     <div class="glass kcard ${c.cls}" data-go="#/k/${c.id}">
       <div class="ico">${ICONS[c.icon]}</div>
       <h3>${c.title}</h3><div class="sub">${c.sub}</div>
       <div class="bar"><i style="width:${Math.round(chapterProgress(c.id) * 100)}%"></i></div>
     </div>`).join('')}
   </div>
-  <div class="glass kcard kt" style="margin-top:14px;--acc:#e879f9;--accb:#22d3ee" data-go="#/ansatz">
+  ${GENS.some(g => g.az && genSubj(g) === SUBJ) ? `<div class="glass kcard kt" style="margin-top:14px;--acc:#e879f9;--accb:#22d3ee" data-go="#/ansatz">
     <div class="row"><div class="ico" style="font-size:22px">🧩</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Ansatz-Training <span class="neu">NEU</span></h3>
-    <div class="sub">Ohne Rechnen: Formel wählen · Schritte ordnen · Werte zuordnen</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div>
-  </div>
+    <div class="sub">${M ? 'Ohne Rechnen: Formel wählen · Schritte ordnen · Werte zuordnen' : 'Ohne Rechnen: Buchungssatz wählen · Schritte ordnen · zuordnen'}</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div>
+  </div>` : ''}
   <div class="glass kcard kt" style="margin-top:14px" data-go="#/test">
     <div class="row"><div class="ico">${ICONS.test}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Test starten</h3>
     <div class="sub">Themen- und bereichsübergreifend${last ? ` · letzter Test: ${Math.round(last.score * 100)} %` : ''}</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div>
   </div>
-  <div class="glass kcard" style="margin-top:14px;--acc:#94a3b8;--accb:#64748b" data-modal="fst">
+  ${M ? `<div class="glass kcard" style="margin-top:14px;--acc:#94a3b8;--accb:#64748b" data-modal="fst">
     <div class="row"><div class="ico">${ICONS.table}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Tabelle \\(F_{St}(z)\\)</h3>
     <div class="sub">Standardnormalverteilung wie in der Formelsammlung</div></div></div>
   </div>
   <div class="glass kcard" style="margin-top:14px;--acc:#fbbf24;--accb:#f97316" data-go="#/formeln">
     <div class="row"><div class="ico">${ICONS.book}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Formelsammlung</h3>
     <div class="sub">Komplette Klausur-Formelsammlung zum Nachschlagen</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div>
-  </div></div>`;
+  </div>` : ''}${S.note ? `<p class="small muted" style="margin-top:16px">${S.note}</p>` : ''}</div>`;
 }
 
 /* ------------------------------------------------ Kapitel */
 function viewChapter(cid) {
   const c = chapterOf(cid);
-  return `<div class="${c.cls}">` + header(c.short, '#/m') + `
-  <div class="hero"><h2>${c.title}</h2><p>${TOPICS.filter(t => t.ch === cid).length} Unterthemen · ${cid === 0 ? 'Lexikon & Rechengrundlagen' : 'Lernzettel & Aufgaben'}</p></div>
+  return `<div class="${c.cls}">` + header(c.short, subjHome()) + `
+  <div class="hero"><h2>${c.title}</h2><p>${TOPICS.filter(t => t.ch === cid).length} Unterthemen · ${c.hero || (cid === 0 ? 'Lexikon & Rechengrundlagen' : 'Lernzettel & Aufgaben')}</p></div>
   <div class="list">${TOPICS.filter(t => t.ch === cid).map(t => `
     <div class="glass trow" data-go="#/t/${t.id}">
       <span class="num">${t.nr}</span>
-      <div class="t"><b>${t.title}</b><small>${t.id === 'g-lex' ? LEX.length + ' Begriffe · Karteikarten & Quiz' : variantsOf(t.id) + ' Aufgabenvarianten'}</small></div>
+      <div class="t"><b>${t.title}</b><small>${isLexT(t.id) ? lexOfSubj(topicSubj(t.id)).length + ' Begriffe · Karteikarten & Quiz' : variantsOf(t.id) + ' Aufgabenvarianten'}</small></div>
       ${ring(topicProgress(t.id))}
     </div>`).join('')}
   </div>
-  <div class="actions"><button class="btn pri grow" data-go="#/test?ch=${cid}">${ICONS.test} Kapiteltest</button></div></div>`;
+  ${TOPICS.some(t => t.ch === cid && !isLexT(t.id)) ? `<div class="actions"><button class="btn pri grow" data-go="#/test?ch=${cid}">${ICONS.test} Kapiteltest</button></div>` : ''}</div>`;
 }
 
 /* ------------------------------------------------ Unterthema */
@@ -4819,13 +5643,13 @@ let cur = null;   // aktuelle Übungsaufgabe
 const PR = { tid: null, mode: 'normal', chs: [] };
 const modeKey = tid => 'mode-' + tid;
 function practicePool() {
-  if (PR.mode === 'az') return PR.tid ? gensOf(PR.tid).filter(g => g.az) : GENS.filter(g => g.az && (!PR.chs.length || PR.chs.includes(topicOf(g.topic).ch)));
+  if (PR.mode === 'az') return PR.tid ? gensOf(PR.tid).filter(g => g.az) : GENS.filter(g => g.az && genSubj(g) === SUBJ && (!PR.chs.length || PR.chs.includes(topicOf(g.topic).ch)));
   const base = gensOf(PR.tid).filter(g => !g.az);
   return PR.mode === 'steps' ? base.filter(hasSteps) : base;
 }
 function viewTopic(tid, tab) {
-  if (tid === 'g-lex' && tab !== 'ueben') return viewLex();
-  const t = topicOf(tid), c = chapterOf(t.ch), lex = tid === 'g-lex';
+  if (isLexT(tid) && tab !== 'ueben') return viewLex();
+  const t = topicOf(tid), c = chapterOf(t.ch), lex = isLexT(tid);
   const tb = (key, label) => `<button class="${(tab || '') === key ? 'on' : ''}" data-go="#/t/${tid}${key ? '/' + key : ''}">${label}</button>`;
   const tabs = `<div class="glass tabs">${tb('', lex ? 'Lexikon' : 'Lernzettel')}${tb('ueben', lex ? 'Quiz' : 'Aufgaben')}${lex ? '' : tb('ansatz', 'Ansatz')}</div>`;
   let body;
@@ -4839,14 +5663,15 @@ function viewTopic(tid, tab) {
     body = `<div class="row" style="margin-bottom:12px"><span class="muted small">Aufgabentyp</span><select class="sel" id="gsel"><option value="">Gemischt (Schwächen zuerst)</option>${gs.map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select></div>
     ${lex ? '' : `<div class="seg"><button class="${steps ? '' : 'on'}" data-mode="normal">Normal</button><button class="${steps ? 'on' : ''}" data-mode="steps">Schritt für Schritt</button></div>`}<div id="taskbox"></div>`;
   }
-  return `<div class="${c.cls}">` + header(t.title, t.ch === 0 ? '#/k/0' : '#/k/' + t.ch) + `<div style="margin-top:4px" class="muted small">${t.nr} · ${c.short}</div>` + tabs + body + `</div>`;
+  return `<div class="${c.cls}">` + header(t.title, '#/k/' + t.ch) + `<div style="margin-top:4px" class="muted small">${t.nr} · ${c.short}</div>` + tabs + body + `</div>`;
 }
+const azChs = () => (sessionStorage.getItem('az-chs') || '').split(',').filter(Boolean).map(Number).filter(id => chapterOf(id) && chSubj(chapterOf(id)) === SUBJ);
 function viewAnsatzHome() {
-  const chs = (sessionStorage.getItem('az-chs') || '').split(',').filter(Boolean).map(Number);
-  const n = GENS.filter(g => g.az && (!chs.length || chs.includes(topicOf(g.topic).ch))).length;
-  return `<div class="kt" style="--acc:#e879f9;--accb:#22d3ee">` + header('Ansatz-Training', '#/m') + `
-  <div class="hero"><h2>Ansatz-Training</h2><p>Ohne Rechnen: Formel wählen · Schritte ordnen · Werte zuordnen</p></div>
-  <div class="chips" style="margin-bottom:14px"><button class="tog ${chs.length ? '' : 'on'}" data-azch="">Alle</button>${CHAPTERS.filter(c => GENS.some(g => g.az && topicOf(g.topic).ch === c.id)).map(c => `<button class="tog ${chs.includes(c.id) ? 'on' : ''}" data-azch="${c.id}">${c.short}</button>`).join('')}</div>
+  const chs = azChs();
+  const n = GENS.filter(g => g.az && genSubj(g) === SUBJ && (!chs.length || chs.includes(topicOf(g.topic).ch))).length;
+  return `<div class="kt" style="--acc:#e879f9;--accb:#22d3ee">` + header('Ansatz-Training', subjHome()) + `
+  <div class="hero"><h2>Ansatz-Training</h2><p>Ohne Rechnen: ${SUBJ === 'mathe' ? 'Formel wählen' : 'Buchungssatz/Regel wählen'} · Schritte ordnen · Werte zuordnen</p></div>
+  <div class="chips" style="margin-bottom:14px"><button class="tog ${chs.length ? '' : 'on'}" data-azch="">Alle</button>${subjChapters().filter(c => GENS.some(g => g.az && topicOf(g.topic).ch === c.id)).map(c => `<button class="tog ${chs.includes(c.id) ? 'on' : ''}" data-azch="${c.id}">${c.short}</button>`).join('')}</div>
   <div class="small muted" style="margin-bottom:12px">${n} Aufgabentypen mit wechselnden Zahlen</div><div id="taskbox"></div></div>`;
 }
 /* gewichtete Auswahl: Aufgabentypen mit Fehlern / wenig Übung häufiger */
@@ -4872,7 +5697,8 @@ function fieldHTML(f, i, ans) {
   }
   if (f.type === 'assign') {
     const a = Array.isArray(ans) ? ans : [];
-    return head + `<div class="field" data-i="${i}"><div class="slots" data-assign="${i}">${f.slots.map((s, j) => `<div class="slot ${j === 0 && !a[0] ? 'active' : ''}" data-s="${j}" ${a[j] != null ? `data-val="${esc(a[j])}"` : ''}><span>${s.lab}</span><b>${a[j] != null ? esc(a[j]) : '?'}</b></div>`).join('')}</div>
+    const bk = f.slots.some(s => s.grp);
+    return head + `<div class="field" data-i="${i}">${bk ? '<div class="bookhead"><span>Soll</span><span>Haben</span></div>' : ''}<div class="slots ${bk ? 'book' : ''}" data-assign="${i}">${f.slots.map((s, j) => `<div class="slot ${j === 0 && !a[0] ? 'active' : ''}" ${bk ? `style="grid-column:${s.grp === 'S' ? 1 : 2}"` : ''} data-s="${j}" ${a[j] != null ? `data-val="${esc(a[j])}"` : ''}><span>${s.lab}</span><b>${a[j] != null ? esc(a[j]) : '?'}</b></div>`).join('')}</div>
       <div class="chips" style="margin-top:12px">${f.pool.map(v => `<button class="tog" data-av="${esc(v)}">${esc(v)}</button>`).join('')}</div><div class="fb"></div></div>`;
   }
   const hint = f.type === 'expr' ? `<div class="hint">z. B. 3x^2 - 2x + 1 · e^(2x) · ln(x) · sqrt(x) · Variable: ${f.v}</div><div class="preview" id="pv${i}"></div>` : (f.unit === '%' ? '<div class="hint">in Prozent, z. B. 4,07</div>' : '');
@@ -4899,7 +5725,7 @@ function readAnswers(task, root) { return task.fields.map((f, i) => readField(f,
 function grade(f, a) {
   if (f.type === 'mc') return { st: a === f.ans ? 'ok' : 'bad' };
   if (f.type === 'order') return { st: Array.isArray(a) && a.every((v, k) => v === k) ? 'ok' : 'bad' };
-  if (f.type === 'assign') return { st: Array.isArray(a) && f.slots.every((s, j) => a[j] === s.ans) ? 'ok' : 'bad', msg: Array.isArray(a) && a.some(v => v == null) ? 'nicht alle zugeordnet' : '' };
+  if (f.type === 'assign') return { st: Array.isArray(a) && assignMarks(f, a).every(Boolean) ? 'ok' : 'bad', msg: Array.isArray(a) && a.some(v => v == null) ? 'nicht alle zugeordnet' : '' };
   if (f.type === 'expr') { if (!a || !a.trim()) return { st: 'bad', msg: 'keine Eingabe' }; const r = checkExpr(a, f.fn, f.v); return { st: r.ok ? 'ok' : 'bad', msg: r.err }; }
   const v = parseNum(a); if (isNaN(v)) return { st: 'bad', msg: a ? 'keine gültige Zahl' : 'keine Eingabe' };
   const diff = Math.abs(v - f.ans), tol = Math.pow(10, -f.dec) * 1.01;
@@ -4907,9 +5733,18 @@ function grade(f, a) {
   if (diff <= Math.max(Math.abs(f.ans) * 0.002, 2.5 * tol)) return { st: 'near' };
   return { st: 'bad' };
 }
+/* Zuordnung prüfen: bei Buchungssätzen (Slots mit grp 'S'/'H') zählt die Reihenfolge innerhalb einer Seite nicht */
+function assignMarks(f, a) {
+  a = Array.isArray(a) ? a : [];
+  if (!f.slots.some(s => s.grp)) return f.slots.map((s, j) => a[j] === s.ans);
+  const left = {}; f.slots.forEach(s => (left[s.grp] = left[s.grp] || []).push(s.ans));
+  return f.slots.map((s, j) => { const L = left[s.grp], k = a[j] == null ? -1 : L.indexOf(a[j]); if (k < 0) return false; L.splice(k, 1); return true; });
+}
+const bookText = (f, vals) => ['S', 'H'].map(g => { const v = f.slots.map((s, j) => s.grp === g ? vals[j] : null).filter(x => x != null); return (g === 'S' ? '' : 'an ') + (v.length ? v.map(esc).join(', ') : '?'); }).join(' ');
 function correctText(f) {
   if (f.type === 'mc') return f.opts[f.ans];
   if (f.type === 'order') return '<ol class="olsol">' + f.items.map(x => `<li>${x}</li>`).join('') + '</ol>';
+  if (f.type === 'assign' && f.slots.some(s => s.grp)) return '<b>' + bookText(f, f.slots.map(s => s.ans)) + '</b>';
   if (f.type === 'assign') return f.slots.map(s => `${s.lab} = <b>${esc(s.ans)}</b>`).join(' · ');
   if (f.type === 'expr') return tex(f.tex);
   return fmt(f.ans, f.dec) + (f.unit ? ' ' + f.unit : '');
@@ -4918,6 +5753,7 @@ function answerText(f, a) {
   if (a == null || a === '') return '–';
   if (f.type === 'mc') return f.opts[a] || '–';
   if (f.type === 'order') return a.map(k => k + 1).join(' → ');
+  if (f.type === 'assign' && f.slots.some(s => s.grp)) return bookText(f, a);
   if (f.type === 'assign') return f.slots.map((s, j) => `${s.lab} = ${a[j] != null ? esc(a[j]) : '?'}`).join(' · ');
   return esc(a);
 }
@@ -4932,7 +5768,7 @@ function showGrading(task, root, res, offset = 0) {
     el.classList.remove('ok', 'bad', 'near'); el.classList.add(r.st);
     if (f.type === 'mc') el.querySelectorAll('[data-mc]').forEach(b => { const j = +b.dataset.mc.split(':')[1]; if (j === f.ans) b.classList.add('right'); else if (b.classList.contains('sel')) b.classList.add('wrong'); b.disabled = true; });
     if (f.type === 'order') el.querySelectorAll('.ocard').forEach((c, pos) => c.classList.add(+c.dataset.k === pos ? 'right' : 'wrong'));
-    if (f.type === 'assign') el.querySelectorAll('.slot').forEach((s, j) => { s.classList.remove('active'); s.classList.add(s.dataset.val === f.slots[j].ans ? 'ok' : 'wrong'); });
+    if (f.type === 'assign') { const mk = assignMarks(f, [...el.querySelectorAll('.slot')].map(x => x.dataset.val != null ? x.dataset.val : null)); el.querySelectorAll('.slot').forEach((s, j) => { s.classList.remove('active'); s.classList.add(mk[j] ? 'ok' : 'wrong'); }); }
     lockField(f, el);
     fb.className = 'fb ' + r.st;
     fb.innerHTML = md(r.st === 'ok' ? '✓ richtig' : r.st === 'near' ? '≈ fast – Rundungsabweichung, Lösung: ' + correctText(f)
@@ -4956,7 +5792,7 @@ function mountPractice(tid, mode) {
   if (document.getElementById('taskbox')) nextPractice();
 }
 function mountAnsatzHome() {
-  PR.tid = null; PR.mode = 'az'; PR.chs = (sessionStorage.getItem('az-chs') || '').split(',').filter(Boolean).map(Number);
+  PR.tid = null; PR.mode = 'az'; PR.chs = azChs();
   $app.querySelectorAll('[data-azch]').forEach(b => b.onclick = () => {
     const v = b.dataset.azch; let chs = PR.chs;
     chs = !v ? [] : chs.includes(+v) ? chs.filter(x => x !== +v) : chs.concat(+v);
@@ -5114,11 +5950,12 @@ function deserTask(t) {
 function elapsedMs() { return (TestState.elapsed || 0) + (Date.now() - (TestState.resumeAt || Date.now())); }
 function saveTest() {
   if (!TestState.items.length || TestState.items[0].res) return;
-  Store.d.activeTest = { items: TestState.items.map(it => ({ task: serTask(it.task), ans: it.ans })), idx: TestState.idx, elapsed: elapsedMs(), saved: Date.now() };
+  Store.d.activeTest = { items: TestState.items.map(it => ({ task: serTask(it.task), ans: it.ans })), idx: TestState.idx, elapsed: elapsedMs(), saved: Date.now(), subj: TestState.subj || SUBJ };
   Store.save();
 }
 function restoreTest() {
   const a = Store.d.activeTest; if (!a || !a.items) return false;
+  TestState.subj = a.subj || 'mathe';
   try {
     TestState.items = a.items.map(it => ({ task: deserTask(it.task), ans: it.ans, res: null }));
     TestState.idx = Math.min(a.idx || 0, TestState.items.length - 1); TestState.elapsed = a.elapsed || 0; TestState.resumeAt = Date.now();
@@ -5127,12 +5964,12 @@ function restoreTest() {
 }
 function discardTest() { delete Store.d.activeTest; Store.save(); TestState.items = []; }
 function viewTestSetup(q) {
-  const pre = q.ch ? [+q.ch] : [1, 2, 3];
-  const cfg = TestState.cfg = TestState.cfg && !q.ch ? TestState.cfg : { ch: pre, topics: TOPICS.filter(t => pre.includes(t.ch)).map(t => t.id), n: 10, mc: true, calc: true, az: true, steps: false };
+  const pre = q.ch ? [+q.ch] : subjChapters().filter(c => TOPICS.some(t => t.ch === c.id && !isLexT(t.id))).map(c => c.id);
+  const cfg = TestState.cfg = TestState.cfg && !q.ch && TestState.cfg.subj === SUBJ ? TestState.cfg : { subj: SUBJ, ch: pre, topics: TOPICS.filter(t => pre.includes(t.ch)).map(t => t.id), n: 10, mc: true, calc: true, az: true, steps: false };
   ['calc', 'az'].forEach(k => { if (cfg[k] === undefined) cfg[k] = true; }); if (cfg.steps === undefined) cfg.steps = false;
-  return `<div class="kt">` + header('Test', '#/m') + `
+  return `<div class="kt">` + header('Test', subjHome()) + `
   <div class="hero"><h2>Test zusammenstellen</h2><p>Aufgaben aus mehreren Bereichen gemischt – Auswertung am Ende.</p></div>
-  <div class="glass sect"><h4>Bereiche</h4><div class="chips">${CHAPTERS.map(c => `<button class="tog ${c.cls} ${cfg.ch.includes(c.id) ? 'on' : ''}" data-tch="${c.id}">${c.short}</button>`).join('')}</div></div>
+  <div class="glass sect"><h4>Bereiche</h4><div class="chips">${subjChapters().map(c => `<button class="tog ${c.cls} ${cfg.ch.includes(c.id) ? 'on' : ''}" data-tch="${c.id}">${c.short}</button>`).join('')}</div></div>
   <div class="glass sect"><h4>Unterthemen</h4><div class="chips">${TOPICS.filter(t => cfg.ch.includes(t.ch)).map(t => `<button class="tog ${chapterOf(t.ch).cls} ${cfg.topics.includes(t.id) ? 'on' : ''}" data-ttop="${t.id}">${t.nr} ${esc(t.title)}</button>`).join('')}</div></div>
   <div class="glass sect"><h4>Anzahl Aufgaben</h4><div class="chips">${[5, 10, 15, 20].map(n => `<button class="tog ${cfg.n === n ? 'on' : ''}" data-tn="${n}">${n}</button>`).join('')}</div>
   <h4 style="margin-top:14px">Aufgabenarten</h4><div class="chips"><button class="tog ${cfg.calc ? 'on' : ''}" data-tkind="calc">Rechenaufgaben</button><button class="tog ${cfg.mc ? 'on' : ''}" data-tkind="mc">Verständnisfragen</button><button class="tog ${cfg.az ? 'on' : ''}" data-tkind="az">Ansatz-Aufgaben</button></div>
@@ -5162,7 +5999,7 @@ function testTask(g, cfg) {
   return t;
 }
 function startTest() {
-  const cfg = TestState.cfg;
+  const cfg = TestState.cfg; TestState.subj = SUBJ;
   const kindOk = g => g.az ? cfg.az : g.mcq ? cfg.mc : cfg.calc;
   let pool = GENS.filter(g => cfg.topics.includes(g.topic) && kindOk(g));
   if (!pool.length) pool = GENS.filter(g => cfg.topics.includes(g.topic));
@@ -5208,7 +6045,7 @@ function finishTest() {
     pts += it.res.filter(r => r.st !== 'bad').length / it.res.length;
   });
   const score = pts / TestState.items.length;
-  Store.d.tests.push({ date: Date.now(), score, n: TestState.items.length, mins: Math.round(elapsedMs() / 60000) }); delete Store.d.activeTest; Store.d.tests = Store.d.tests.slice(-30); Store.save();
+  Store.d.tests.push({ subj: TestState.subj || SUBJ, date: Date.now(), score, n: TestState.items.length, mins: Math.round(elapsedMs() / 60000) }); delete Store.d.activeTest; Store.d.tests = Store.d.tests.slice(-30); Store.save();
   TestState.score = score; location.hash = '#/test/result';
 }
 function viewTestResult() {
@@ -5217,7 +6054,7 @@ function viewTestResult() {
   const byTopic = {};
   its.forEach(it => { const tid = GEN_BY_ID[it.task.gid].topic; const b = byTopic[tid] = byTopic[tid] || { n: 0, p: 0 }; b.n++; b.p += it.res.filter(r => r.st !== 'bad').length / it.res.length; });
   const weak = Object.entries(byTopic).filter(([, b]) => b.p / b.n < 0.6).map(([t]) => topicOf(t));
-  return `<div class="kt">` + header('Auswertung', '#/m') + `
+  return `<div class="kt">` + header('Auswertung', subjHome()) + `
   <div class="glass sect" style="text-align:center"><div class="score">${Math.round(TestState.score * 100)} %</div>
   <div class="muted">${its.filter(it => it.res.every(r => r.st !== 'bad')).length} von ${its.length} Aufgaben vollständig richtig · ${Store.d.tests.slice(-1)[0].mins} min</div></div>
   ${weak.length ? `<div class="glass sect"><h4>Wiederholen</h4><div class="chips">${weak.map(t => `<button class="tog on ${chapterOf(t.ch).cls}" data-go="#/t/${t.id}">${t.nr} ${esc(t.title)}</button>`).join('')}</div></div>` : ''}
@@ -5229,7 +6066,7 @@ function viewTestResult() {
       <div style="margin-top:8px">${it.task.fields.map((f, i) => `<div class="small" style="margin:4px 0"><span class="fb ${it.res[i].st}">${it.res[i].st === 'ok' ? '✓' : it.res[i].st === 'near' ? '≈' : '✗'}</span> ${f.group ? '<div class="ghead" style="margin-top:8px">' + f.group + '</div>' : ''}${f.label || 'Antwort'} deine Eingabe: <b>${answerText(f, it.ans ? it.ans[i] : null)}</b> · richtig: ${correctText(f)}</div>`).join('')}</div>
       ${solHTML(it.task, false)}</details></div>`;
   }).join('')}</div>
-  <div class="actions"><button class="btn pri grow" data-go="#/test">Neuer Test</button><button class="btn" data-go="#/m">Start</button></div></div>`;
+  <div class="actions"><button class="btn pri grow" data-go="#/test">Neuer Test</button><button class="btn" data-go="${subjHome()}">Start</button></div></div>`;
 }
 
 /* ------------------------------------------------ Kapitel 0: Lexikon */
@@ -5243,18 +6080,19 @@ function boxesHTML(list) {
   <div class="row small muted" style="margin-top:4px">${lab.map(l => `<span class="sp" style="text-align:center">${l}</span>`).join('')}</div>`;
 }
 function viewLex() {
-  const learned = LEX.filter(e => lexBox(e.id) >= 4).length;
-  return `<div class="k0">` + header('Lexikon', '#/k/0') + `
-  <div class="hero"><h2>0.1 Lexikon</h2><p>${LEX.length} Begriffe & Formelzeichen · ${learned} sicher gelernt</p></div>
-  <div class="glass sect" style="margin-top:0">${boxesHTML(LEX)}</div>
-  <div class="actions" style="margin-top:14px"><button class="btn pri grow" data-go="#/lex/karten">${ICONS.book} Karteikarten</button><button class="btn grow" data-go="#/t/g-lex/ueben">${ICONS.check} Quiz</button></div>
+  const L = lexAll(), lt = topicOf(lexTopic()), learned = L.filter(e => lexBox(e.id) >= 4).length;
+  return `<div class="${chapterOf(lt.ch).cls}">` + header('Lexikon', '#/k/' + lt.ch) + `
+  <div class="hero"><h2>${lt.nr} Lexikon</h2><p>${L.length} ${SUBJ === 'mathe' ? 'Begriffe & Formelzeichen' : 'Begriffe & Abkürzungen'} · ${learned} sicher gelernt</p></div>
+  <div class="glass sect" style="margin-top:0">${boxesHTML(L)}</div>
+  <div class="actions" style="margin-top:14px"><button class="btn pri grow" data-go="#/lex/karten">${ICONS.book} Karteikarten</button><button class="btn grow" data-go="#/t/${lt.id}/ueben">${ICONS.check} Quiz</button></div>
   <div style="margin-top:18px"><input class="search" id="lexq" placeholder="Begriff suchen …" value="${esc(LexState.q)}" autocomplete="off"></div>
-  <div class="chips" style="margin:12px 0">${[{ id: '', name: 'Alle' }].concat(LEX_CATS).map(c => `<button class="tog ${LexState.cat === c.id ? 'on' : ''}" data-lcat="${c.id}">${c.name}</button>`).join('')}</div>
+  <div class="chips" style="margin:12px 0">${[{ id: '', name: 'Alle' }].concat(lexCatsS()).map(c => `<button class="tog ${LexState.cat === c.id ? 'on' : ''}" data-lcat="${c.id}">${c.name}</button>`).join('')}</div>
   <div class="list" id="lexlist">${lexListHTML()}</div></div>`;
 }
 function lexFiltered() {
   const q = LexState.q.trim().toLowerCase();
-  return LEX.filter(e => (!LexState.cat || e.cat === LexState.cat) && (!q || lexPlain(e.term).toLowerCase().includes(q) || e.def.toLowerCase().includes(q)));
+  if (LexState.cat && !lexCatsS().some(c => c.id === LexState.cat)) LexState.cat = '';
+  return lexAll().filter(e => (!LexState.cat || e.cat === LexState.cat) && (!q || lexPlain(e.term).toLowerCase().includes(q) || e.def.toLowerCase().includes(q)));
 }
 /* Sortierschlüssel: TeX-Befehle entfernen, z. B. "\\(\\sigma_{xy}\\)" -> "sigmaxy" */
 const lexKey = t => lexPlain(t).replace(/\\(text|bar|tilde|mathbb|operatorname)\b/g, '').replace(/\\/g, '').replace(/ℕ/g, 'N').replace(/ℝ/g, 'R').replace(/[^0-9A-Za-zÄÖÜäöüß]/g, '');
@@ -5276,7 +6114,7 @@ function mountLex() {
   $app.querySelectorAll('[data-lcat]').forEach(b => b.onclick = () => { LexState.cat = b.dataset.lcat; render(); });
 }
 /* Karteikarten (Leitner-System): gewusst -> ein Fach weiter, nicht gewusst -> zurück in Fach 1 */
-function lexPool() { return LEX.filter(e => !LexState.cats.length || LexState.cats.includes(e.cat)); }
+function lexPool() { const cs = LexState.cats.filter(c => lexCatsS().some(x => x.id === c)); return lexAll().filter(e => !cs.length || cs.includes(e.cat)); }
 function lexPick() {
   let pool = lexPool(); const avoid = LexState.last.slice(-Math.min(6, pool.length - 1));
   const cand = pool.filter(e => !avoid.includes(e.id)); if (cand.length) pool = cand;
@@ -5289,10 +6127,10 @@ function viewLexCards() {
   const front = termFirst ? `<div class="front">${e.term}</div>` : `<div style="font-size:17px">${e.def}</div>`;
   const back = termFirst ? `<div>${e.def}</div>${e.f ? `<div class="fm">\\[${e.f}\\]</div>` : ''}` : `<div class="front">${e.term}</div>${e.f ? `<div class="fm">\\[${e.f}\\]</div>` : ''}`;
   const b = lexBox(e.id);
-  return `<div class="k0">` + header('Karteikarten', '#/k/0') + `
+  return `<div class="${chapterOf(topicOf(lexTopic()).ch).cls}">` + header('Karteikarten', '#/k/' + topicOf(lexTopic()).ch) + `
   <div class="glass sect" style="margin-top:14px">${boxesHTML(lexPool())}</div>
   <div class="chips" style="margin:14px 0 6px"><button class="tog ${termFirst ? 'on' : ''}" data-ldir="term">Begriff → Erklärung</button><button class="tog ${!termFirst ? 'on' : ''}" data-ldir="def">Erklärung → Begriff</button></div>
-  <div class="chips" style="margin:8px 0 14px">${LEX_CATS.map(c => `<button class="tog ${LexState.cats.includes(c.id) ? 'on' : ''}" data-lcc="${c.id}">${c.name}</button>`).join('')}</div>
+  <div class="chips" style="margin:8px 0 14px">${lexCatsS().map(c => `<button class="tog ${LexState.cats.includes(c.id) ? 'on' : ''}" data-lcc="${c.id}">${c.name}</button>`).join('')}</div>
   <div class="glass flash" id="flash"><div class="small muted" style="margin-bottom:10px">${lexCat(e.cat).name} · ${b === 0 ? 'neu' : b >= 5 ? 'sicher' : 'Fach ' + b}</div>${front}
     ${LexState.shown ? `<div class="back">${back}</div>` : `<div class="hint2">Tippen zum Aufdecken</div>`}</div>
   <div class="actions">${LexState.shown ? `<button class="btn grow" id="lno" style="border-color:var(--bad)">✗ Nicht gewusst</button><button class="btn pri grow" id="lyes">✓ Gewusst</button>` : `<button class="btn pri grow" id="lshow">Aufdecken</button>`}</div>
@@ -5311,7 +6149,7 @@ function mountLexCards() {
 
 /* ------------------------------------------------ Formelsammlung */
 function viewFormeln(sec) {
-  return `<div style="--acc:#fbbf24;--accb:#f97316">` + header('Formelsammlung', '#/m') + `
+  return `<div style="--acc:#fbbf24;--accb:#f97316">` + header('Formelsammlung', '#/m', '', '#/m') + `
   <div class="hero"><h2>Formelsammlung</h2><p>Mathematik und Statistik · wie in der Klausur</p></div>
   <div class="chips" style="margin-bottom:14px">${FORMELN.map(f => `<button class="tog ${sec === f.id ? 'on' : ''}" data-fjump="${f.id}">${f.title}</button>`).join('')}</div>
   ${FORMELN.map(f => `<div class="glass sheet" id="f-${f.id}" style="margin-bottom:14px"><h3 style="font-size:19px">${f.title} <span class="badge">S. ${f.pages}</span></h3>${f.html}</div>`).join('')}</div>`;
@@ -5353,19 +6191,20 @@ function parseHash() {
 function render() {
   const { parts, q } = parseHash();
   let html, mount = null;
+  setSubj(parts);
   if (parts[0] === 'k' && chapterOf(+parts[1])) { html = viewChapter(+parts[1]); }
   else if (parts[0] === 'lex' && parts[1] === 'karten') { html = viewLexCards(); mount = mountLexCards; }
-  else if (parts[0] === 't' && topicOf(parts[1])) { html = viewTopic(parts[1], parts[2]); if (parts[2] === 'ueben') mount = () => mountPractice(parts[1]); else if (parts[2] === 'ansatz') mount = () => mountPractice(parts[1], 'az'); else if (parts[1] === 'g-lex') mount = mountLex; }
+  else if (parts[0] === 't' && topicOf(parts[1])) { html = viewTopic(parts[1], parts[2]); if (parts[2] === 'ueben') mount = () => mountPractice(parts[1]); else if (parts[2] === 'ansatz') mount = () => mountPractice(parts[1], 'az'); else if (isLexT(parts[1])) mount = mountLex; }
   else if (parts[0] === 'ansatz') { html = viewAnsatzHome(); mount = mountAnsatzHome; }
   else if (parts[0] === 'formeln') { html = viewFormeln(); mount = mountFormeln; }
   else if (parts[0] === 'test' && parts[1] === 'run') { html = viewTestRun(); mount = mountTestRun; }
   else if (parts[0] === 'test' && parts[1] === 'result') html = viewTestResult();
   else if (parts[0] === 'test') { html = viewTestSetup(q); mount = mountTestSetup; }
-  else if (parts[0] === 'm') html = viewHome();
+  else if (parts[0] === 'm' || parts[0] === 'e') html = viewHome();
   else html = viewUni();
   $app.innerHTML = md(html);
   if (mount) mount();
-  calcFab((parts[0] === 't' && parts[2] === 'ueben' && parts[1] !== 'g-lex') || (parts[0] === 'test' && parts[1] === 'run'));
+  calcFab((parts[0] === 't' && parts[2] === 'ueben' && !isLexT(parts[1])) || (parts[0] === 'test' && parts[1] === 'run'));
 }
 document.addEventListener('click', e => {
   const ex = e.target.closest('[data-exam]'); if (ex) { e.preventDefault(); e.stopPropagation(); openExamModal(ex.dataset.exam); return; }
