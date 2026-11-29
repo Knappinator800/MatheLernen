@@ -4601,7 +4601,7 @@ LEXADD('stat', [
 "use strict";
 /* ================= Fach: Externe Berichterstattung (HGB & IFRS) – Kapitel 0–2 ================= */
 const A = x => fmt(x, Math.abs(rnd(x, 2) - Math.round(x)) < 1e-9 ? 0 : 2);   // Betrag ohne €
-const E = x => A(x) + ' €';
+const E = x => A(x) + '\u00a0€';
 const ebDec = x => Math.abs(rnd(x, 2) - Math.round(x)) < 1e-9 ? 0 : 2;
 const numE = (label, ans, unit = '€') => num(label, ans, ebDec(ans) ? 2 : 0, unit);
 /* T-Konto als Tabelle: soll/haben = [[Text, Betrag]] */
@@ -5385,6 +5385,1015 @@ EBLEX('eba', [
 LEXQ('lexq_eb', 'e-lex', 'eb');
 
 "use strict";
+/* ================= Externe Berichterstattung – Kapitel 3 (HGB & IFRS) und Kapitel 4 (operative Vermögenswerte) ================= */
+const pv = (cfs, r) => sum(cfs.map((c, i) => c / (1 + r) ** (i + 1)));
+CHAPTERS.push(
+  { id: 13, subj: 'eb', cls: 'eb3', icon: 'book', title: 'HGB & IFRS Grundlagen', short: 'HGB & IFRS', sub: 'Kapitel 3 · GoB, Rahmenkonzept, Ansatz & Bewertung' },
+  { id: 14, subj: 'eb', cls: 'eb4', icon: 'table', title: 'Operative Vermögenswerte', short: 'Vermögenswerte', sub: 'Kapitel 4 · Sachanlagen, Abschreibungen, Wertminderung, Immaterielle, Vorräte' }
+);
+
+/* ---------------------------------------------------------------- 3.1 HGB */
+EBT('e-hgb', 13, '3.1', 'Grundlagen der HGB-Bilanzierung', T`
+<h3>Wer muss nach HGB bilanzieren?</h3>
+<p><b>Kaufmann</b> ist, wessen Gewerbebetrieb einen kaufmännisch eingerichteten Geschäftsbetrieb erfordert (§ 1 HGB) – oder kraft Rechtsform (<b>Formkaufleute</b>: AG, GmbH, eG). Daraus folgt die <b>Buchführungspflicht</b> nach den GoB (§ 238 HGB).</p>
+<h3>Grundsätze ordnungsmäßiger Buchführung (GoB)</h3>
+<p>Unbestimmter Rechtsbegriff – nur teilweise im HGB kodifiziert, fortentwickelt durch Gesetzgebung, Rechtsprechung, Wissenschaft, IDW und Praxis.</p>
+<table class="tb"><tr><th>Grundsatz</th><th>Inhalt</th></tr>
+<tr><td>Klarheit</td><td style="text-align:left">Überblick für sachverständige Dritte, nachvollziehbar, deutsche Sprache und Euro (§§ 238, 243 (2), 244)</td></tr>
+<tr><td>Richtigkeit & Willkürfreiheit</td><td style="text-align:left">vollständig, richtig, zeitgerecht, geordnet; Belegprinzip; Unterschrift (§§ 239 (2), 245)</td></tr>
+<tr><td>Vollständigkeit</td><td style="text-align:left">alle VG, Schulden, RAP, Aufwendungen und Erträge (§ 246 (1))</td></tr>
+<tr><td>Periodenabgrenzung</td><td style="text-align:left">Aufwand/Ertrag unabhängig von der Zahlung (§ 252 (1) Nr. 5)</td></tr>
+<tr><td>Unternehmensfortführung</td><td style="text-align:left">Going Concern (§ 252 (1) Nr. 2)</td></tr>
+<tr><td>Vorsicht</td><td style="text-align:left">Verluste schon, wenn vorhersehbar (Imparitätsprinzip), Gewinne erst, wenn realisiert (Realisationsprinzip); keine schwebenden Geschäfte (§ 252 (1) Nr. 4)</td></tr>
+<tr><td>Verrechnungsverbot & Einzelbewertung</td><td style="text-align:left">keine Saldierung Aktiv/Passiv bzw. Aufwand/Ertrag (§ 246 (2)), Einzelbewertung (§ 252 (1) Nr. 3)</td></tr>
+<tr><td>Stetigkeit</td><td style="text-align:left">Ansatz- und Bewertungsmethoden beibehalten; Bilanzidentität (§ 252 (1) Nr. 1, 6)</td></tr>
+<tr><td>Wesentlichkeit</td><td style="text-align:left">nur relevante Informationen; keine Legaldefinition</td></tr></table>
+<h3>Aufbau</h3>
+<p>3. Buch HGB: §§ 238–263 für alle Kaufleute, §§ 264–335 ergänzend für Kapitalgesellschaften, §§ 336 ff. Genossenschaften, §§ 340 ff. Banken/Versicherungen. <b>Bilanz</b>: Gliederung § 266 HGB (Anlagevermögen – immateriell, Sach-, Finanzanlagen; Umlaufvermögen; RAP; latente Steuern | Eigenkapital, Rückstellungen, Verbindlichkeiten, RAP, passive latente Steuern). <b>GuV</b>: § 275 HGB, Gesamtkostenverfahren oder Umsatzkostenverfahren (§ 275 (3)).</p>
+<h3>Ansatz & Bewertung (Aktiva)</h3>
+<ul><li>Kriterium für Vermögensgegenstände: <b>abstrakte Einzelveräußerbarkeit</b>; Ansatzverbote § 248 HGB (Gründung, Eigenkapitalbeschaffung, selbst geschaffene Marken, Drucktitel …), <b>Wahlrecht</b> für selbst geschaffene immaterielle VG (mit <b>Ausschüttungssperre</b>).</li>
+<li>Bewertung höchstens zu <b>AK/HK</b> (Obergrenze, § 253 (1)). Planmäßige Abschreibung; ist die Nutzungsdauer nicht verlässlich schätzbar: <b>10 Jahre</b> (§ 253 (3)).</li>
+<li><b>Gemildertes Niederstwertprinzip</b> (Anlagevermögen): außerplanmäßige Abschreibung nur bei <b>voraussichtlich dauerhafter</b> Wertminderung Pflicht (Wahlrecht bei Finanzanlagen).</li>
+<li><b>Strenges Niederstwertprinzip</b> (Umlaufvermögen): immer der niedrigere Wert aus AK/HK und Börsen-/Marktpreis (§ 253 (4)).</li></ul>
+<h3>Passiva</h3>
+<p>Verbindlichkeiten zum <b>Erfüllungsbetrag</b>. Disagio (Erfüllungsbetrag &gt; Ausgabebetrag): <b>Wahlrecht</b> für einen ARAP (§ 250 (3)); Agio: Pflicht zum PRAP. Rückstellungen nach vernünftiger kaufmännischer Beurteilung, bei Laufzeit &gt; 1 Jahr abzinsen (§ 253 (2)). Aufwandsrückstellungen nur noch in engen Grenzen (§ 249).</p>
+<h3>Aufstellung, Prüfung, Offenlegung</h3>
+<ul><li>Umfang hängt von <b>Haftungsbeschränkung, Rechtsform und Größe</b> ab (Bilanzsumme, Umsatz, Mitarbeitende; erfüllt, wenn <b>2 von 3</b> Kriterien an <b>zwei aufeinanderfolgenden</b> Stichtagen überschritten sind, § 267 HGB).</li>
+<li>Kapitalgesellschaften: Kleinst, klein, mittelgroß, groß. Kleine: verkürztes Schema, keine Prüfungspflicht, Aufstellung max. 6 Monate; mittelgroße und große: volles Schema, Prüfungspflicht, 3 Monate. Offenlegung grundsätzlich binnen 12 Monaten.</li>
+<li><b>Kapitalmarktorientierte</b> Kapitalgesellschaften gelten <b>stets als groß</b> (§ 267 (3)); Offenlegung binnen 4 Monaten.</li>
+<li>Mit unbeschränkt haftender natürlicher Person: Publizitätsgesetz – Pflichten erst bei B &gt; 65 Mio. €, U &gt; 130 Mio. €, M &gt; 5.000.</li></ul>
+${VL('Folien 4.1 · L 4-1', T`§ 243 (1): Abschluss nach den GoB aufstellen · § 252 (4): Vorsichtsprinzip · § 253 (1) S. 1: Kostenmodell – höchstens AK/HK abzüglich Abschreibungen · § 275 (3): GuV nach dem Umsatzkostenverfahren.`)}
+${VL('Folien 4.1 · L 4-2 (Fehler im Abschluss)', T`Gliederungsschema missachtet, Vorjahreswerte fehlen, Posten auf der falschen Seite (Gewinnrücklagen, Anlagen im Bau, erhaltene Anzahlungen), GuV-Posten in der Bilanz (andere aktivierte Eigenleistungen, Rohstoffverbrauch, Wertberichtigungen), keine Rückstellung für Forschungsrisiken, Wechselobligo „unter“ die Bilanz.`)}`);
+
+/* ---------------------------------------------------------------- 3.2 IFRS */
+EBT('e-ifrs', 13, '3.2', 'Grundlagen der IFRS-Bilanzierung', T`
+<h3>Begriffe</h3>
+<p><b>IFRS</b> = Sammelbezeichnung für alle Standards und Interpretationen des <b>IASB</b>: neuere IFRS, ältere <b>IAS</b>, Interpretationen <b>IFRIC</b> (früher <b>SIC</b>). Ziel: <b>entscheidungsnützliche Informationen</b> für Kapitalmarktteilnehmer.</p>
+<h3>Rahmenkonzept (Framework)</h3>
+<p>Beschreibt die Grundprinzipien – ist aber <b>selbst kein Standard</b>; die Standards gehen vor.</p>
+<table class="tb"><tr><th>Grundannahmen</th><th>Qualitative Anforderungen</th><th>Wertmaßstäbe</th></tr>
+<tr><td style="text-align:left">Periodenabgrenzung, Going Concern</td><td style="text-align:left">Verständlichkeit, Relevanz & Wesentlichkeit, Verlässlichkeit (glaubwürdig, wirtschaftliche Betrachtung, neutral, vorsichtig, vollständig), Vergleichbarkeit; Beschränkungen: Zeitnähe, Kosten-Nutzen</td><td style="text-align:left">historische AK/HK, Tageswert, Veräußerungswert, Barwert; Fair Value (IFRS 13)</td></tr></table>
+<h3>Abschlussposten (Definitionen)</h3>
+<ul><li><b>Vermögenswert:</b> in der Verfügungsmacht des Unternehmens stehende Ressource, Ergebnis vergangener Ereignisse, künftiger Nutzenzufluss erwartet</li>
+<li><b>Schuld:</b> gegenwärtige Verpflichtung aus vergangenen Ereignissen, deren Erfüllung zu einem Nutzenabfluss führt</li>
+<li><b>Eigenkapital:</b> Residualanspruch nach Abzug aller Schulden</li>
+<li><b>Erträge / Aufwendungen:</b> Zunahme / Abnahme des wirtschaftlichen Nutzens, die das EK erhöht / mindert – ohne Einlagen bzw. Ausschüttungen</li></ul>
+<div class="box"><b>Ansatzkriterien</b> (zusätzlich zur Definition): (a) künftiger Nutzenzu- bzw. -abfluss <b>wahrscheinlich</b> und (b) AK/HK bzw. Wert <b>verlässlich ermittelbar</b>.</div>
+<h3>Elemente eines IFRS-Abschlusses</h3>
+<p>Bilanz, Gesamtergebnisrechnung (GuV + OCI), Kapitalflussrechnung (IAS 7, <b>Pflicht</b>), EK-Veränderungsrechnung, Anhang, Vergleichsinformationen. Kein starres Gliederungsschema, nur Mindestposten. <b>IFRS 18</b> ersetzt IAS 1 ab 2027 und gliedert die GuV in Operating, Investing, Financing.</p>
+<h3>Kernfrage: Welcher Standard ist anzuwenden?</h3>
+<p>Beispiel Immobilie: selbst genutzt (Produktion, Verwaltung) → <b>IAS 16</b>; zum Verkauf gehalten → <b>IFRS 5</b>; an Dritte vermietet → <b>IAS 40</b>; vom Projektentwickler für Kunden gebaut → <b>IAS 2 / IFRS 15</b>. Wichtig, weil die Standards unterschiedliche Bewertungen vorschreiben.</p>
+<table class="tb"><tr><th>Standard</th><th>Thema</th></tr><tr><td>IAS 2</td><td>Vorräte</td></tr><tr><td>IAS 7</td><td>Kapitalflussrechnung</td></tr><tr><td>IAS 12</td><td>Ertragsteuern</td></tr><tr><td>IAS 16</td><td>Sachanlagen</td></tr><tr><td>IAS 19</td><td>Leistungen an Arbeitnehmer (Pensionen)</td></tr><tr><td>IAS 20</td><td>Zuwendungen der öffentlichen Hand</td></tr><tr><td>IAS 23</td><td>Fremdkapitalkosten</td></tr><tr><td>IAS 36</td><td>Wertminderung</td></tr><tr><td>IAS 37</td><td>Rückstellungen</td></tr><tr><td>IAS 38</td><td>Immaterielle Vermögenswerte</td></tr><tr><td>IAS 40</td><td>Als Finanzinvestition gehaltene Immobilien</td></tr><tr><td>IFRS 3</td><td>Unternehmenszusammenschlüsse (Goodwill)</td></tr><tr><td>IFRS 5</td><td>Zur Veräußerung gehaltene Vermögenswerte</td></tr><tr><td>IFRS 9</td><td>Finanzinstrumente</td></tr><tr><td>IFRS 13</td><td>Fair Value</td></tr><tr><td>IFRS 15</td><td>Erlöse aus Verträgen mit Kunden</td></tr><tr><td>IFRS 16</td><td>Leasing</td></tr></table>
+<h3>Bewertung</h3>
+<p><b>Erstbewertung</b> typischerweise zu AK/HK (Details je Standard; IAS 23 Fremdkapitalkosten, IAS 20 Subventionen). <b>Folgebewertung:</b> (1) <b>Kostenmodell</b> – planmäßige Abschreibung, Wertminderung nach IAS 36 (bei Finanzinstrumenten Effektivzinsmethode); (2) <b>Neubewertungsmodell</b> – Fair Value, Differenzen in der GuV oder im OCI. Nach HGB ist der Zeitwert nur Korrekturwert nach unten; nach IFRS kann der Wert über die AK/HK steigen.</p>
+<table class="tb"><tr><th>Fair-Value-Hierarchie (IFRS 13)</th></tr><tr><td style="text-align:left"><b>Level 1:</b> notierter Preis auf aktivem Markt für identische Posten (Aktienkurs)</td></tr><tr><td style="text-align:left"><b>Level 2:</b> andere beobachtbare Preise (ähnliche Posten, nicht-aktiver Markt)</td></tr><tr><td style="text-align:left"><b>Level 3:</b> nicht beobachtbare Inputs (eigene Cashflow-Prognose)</td></tr></table>
+<h3>HGB vs. IFRS</h3>
+<table class="tb"><tr><th></th><th>HGB</th><th>IFRS</th></tr><tr><td>Ziel</td><td>Gläubigerschutz</td><td>Investorenschutz</td></tr><tr><td>Prinzip</td><td>Vorsicht</td><td>Fair Presentation</td></tr><tr><td>Funktion</td><td>Zahlungsbemessung</td><td>Information</td></tr><tr><td>Stille Reserven</td><td>möglich/gewollt</td><td>sollen vermieden werden</td></tr><tr><td>Steuern</td><td>Maßgeblichkeit, großer Einfluss</td><td>kein Einfluss</td></tr></table>
+${VL('Folien 4.2 · Self Assessment', T`Rahmenkonzept = Standard? <b>falsch</b>. Werden Schulden zum Fair Value bewertet, führt eine Bonitätsverschlechterung des Emittenten zu einem <b>Ertrag</b> (die Schuld wird weniger wert). KFR ist Pflichtbestandteil eines IFRS-Abschlusses: <b>ja</b>. Eine kleine GmbH kann statt der HGB- eine IFRS-Bilanz aufstellen: <b>nein</b>.`)}`);
+
+/* ---------------------------------------------------------------- 3.3 Ansatz & Bewertung */
+EBT('e-ansatz', 13, '3.3', 'Ansatz & Bewertung, Herstellungskosten', T`
+<h3>Von der Definition zum Bilanzansatz – 4 Prüfschritte</h3>
+<ol><li><b>Abstrakte Bilanzierbarkeit:</b> Definitions- und Ansatzkriterien des Rahmenkonzepts erfüllt?</li><li><b>Konkrete Bilanzierbarkeit:</b> spezifische Kriterien des Standards erfüllt, kein Ansatzverbot?</li><li><b>Ausweis:</b> wo in der Bilanz (IAS 1 / IFRS 18)?</li><li><b>Lang- oder kurzfristig?</b> Langfristig, wenn nicht innerhalb des Geschäftszyklus/12 Monaten realisiert, kein Handelszweck, keine Zahlungsmittel.</li></ol>
+<h3>Auszahlung vs. Aufwand</h3>
+<table class="tb"><tr><th>Fall</th><th>Beispiel</th></tr><tr><td>Auszahlung, kein Aufwand</td><td style="text-align:left">Kauf einer Maschine oder von Vorräten, Tilgung eines Kredits, Vorauszahlung Miete fürs Folgejahr</td></tr>
+<tr><td>Auszahlung = Aufwand</td><td style="text-align:left">Löhne bar, Miete des laufenden Monats per Bank</td></tr><tr><td>Aufwand, keine Auszahlung</td><td style="text-align:left">Abschreibung, Bildung einer Rückstellung, Zinsen noch nicht gezahlt</td></tr></table>
+<p>Was aktiviert wird, ist (noch) kein Aufwand – „was nicht aktiviert wird, ist Aufwand“.</p>
+<h3>Herstellungskosten nach HGB und IFRS</h3>
+<table class="tb"><tr><th>Bestandteil</th><th>HGB</th><th>IFRS</th></tr>
+<tr><td style="text-align:left">Materialeinzelkosten, Fertigungseinzelkosten, Sondereinzelkosten der Fertigung</td><td>Pflicht</td><td>Pflicht</td></tr>
+<tr><td style="text-align:left">Material- und Fertigungsgemeinkosten, fertigungsbedingte Abschreibungen</td><td>Pflicht</td><td>Pflicht</td></tr>
+<tr><td style="text-align:left">Allgemeine Verwaltung</td><td>Wahlrecht</td><td>Verbot</td></tr>
+<tr><td style="text-align:left">Soziale Einrichtungen, freiwillige soziale Leistungen, betriebliche Altersversorgung</td><td>Wahlrecht</td><td>Pflicht, falls produktionsbezogen</td></tr>
+<tr><td style="text-align:left">Fremdkapitalzinsen (Herstellungszeitraum)</td><td>Wahlrecht</td><td>Pflicht bei qualifizierten VW</td></tr>
+<tr><td style="text-align:left">Forschungskosten</td><td>Verbot</td><td>Verbot</td></tr><tr><td style="text-align:left">Entwicklungskosten</td><td>Wahlrecht</td><td>Pflicht (6 Kriterien)</td></tr><tr><td style="text-align:left">Vertriebskosten</td><td>Verbot</td><td>Verbot</td></tr></table>
+<p><b>HGB-Untergrenze</b> = nur Pflichtbestandteile, <b>HGB-Obergrenze</b> = Pflicht + alle Wahlrechte. Beispiel für einen Unterschied: allgemeine Verwaltungskosten (HGB Wahlrecht, IFRS Verbot).</p>`);
+
+/* ---------------------------------------------------------------- Kapitel 4: Sachanlagen */
+EBT('e-sach', 14, '4.1', 'Sachanlagen: Ansatz & Erstbewertung', T`
+<h3>IAS 16 – Definition</h3>
+<p>Materielle Vermögenswerte, die (a) für Herstellung/Lieferung, Vermietung an Dritte oder Verwaltung gehalten und (b) länger als eine Periode genutzt werden. Ansatz, wenn Nutzenzufluss wahrscheinlich und AK/HK verlässlich messbar.</p>
+${VL('Webinar 2 · Sachanlage?', T`Verwaltungsgebäude ✓ · Produktionsmaschine ✓ · Auto, das der Hersteller verkaufen will ✗ (IAS 2) · Auto im Operating Lease über 3 Jahre ✓ · zur Mieterzielung vermietetes Bürogebäude ✗ (IAS 40).`)}
+<h3>Anschaffungskosten</h3>
+<div class="box">Kaufpreis (netto, abzüglich Rabatte/Skonti; erstattungsfähige Vorsteuer gehört nicht dazu)<br>+ alle <b>direkt zurechenbaren</b> Kosten bis zum <b>betriebsbereiten Zustand</b>: Standortvorbereitung, Fundament, Lieferung, Zoll, Montage, Testläufe, Architekten-/Ingenieurhonorare<br>+ erstmalig geschätzte Kosten für Abbruch/Wiederherstellung (Rückstellung nach IAS 37)<br><b>Nicht:</b> Schulung, Werbung, Verwaltung, Reparatur von Transportschäden, Kosten nach Betriebsbereitschaft (Wartezeit, Anlaufverluste)</div>
+${VL('Folien 6.1 · L 6-1 MainSoda', T`500.000 − 25.000 Rabatt + 12.000 Transport + 18.000 Fundament + 15.000 Montage + 8.000 Testlauf = <b>528.000</b>. Nicht: Schulung 6.000, Transportschaden 4.000, Marketing 20.000, Wartezeit 2.000.`)}
+${VL('Webinar 2 · Lampe AG', T`140.000 inkl. 19 % USt → netto 117.647 + Zoll 2.000 + Transport 30.000 = <b>149.647</b>. Die 7.500 für die fehlgeschlagene Inbetriebnahme (unebener Boden) werden nicht aktiviert.`)}
+<h3>Fremdkapitalkosten (IAS 23)</h3>
+<p>Bei <b>qualifizierten Vermögenswerten</b> (Herstellung dauert &gt; 1 Jahr) <b>Pflicht</b> zur Aktivierung (HGB: Wahlrecht). Vorgehen: durchschnittlich gebundenes Kapital → zuerst direkt zurechenbare Finanzierung, Rest aus allgemeiner Finanzierung → Zinsen aktivieren.</p>
+${VL('Folien 6.1 · L 6-2', T`Ø gebundenes Kapital \(\frac{40 + 60}{2} = 50\) Mio.; 30 Mio. Darlehen zu 5 % = 1,5 Mio.; restliche 20 Mio. aus der Anleihe zu 10 % = 2,0 Mio.; aktivierbar <b>3,5 Mio.</b> Da alle Zinsen (55 Mio.) zunächst als Aufwand gebucht wurden: <i>Sachanlagen an Zinsaufwand 3,5 Mio.</i>`)}
+<h3>Investitionszuschüsse (IAS 20)</h3>
+<p>Wahlrecht: <b>Bruttomethode</b> – Sachanlage zu vollen AK, Zuschuss als PRAP, jährlich anteilig als Ertrag aufgelöst; <b>Nettomethode</b> – AK um den Zuschuss kürzen, dadurch geringere Abschreibung. Ergebniswirkung pro Jahr gleich.</p>
+${VL('Folien 6.1 · L 6-3 Nemag', T`AK 10 Mio., Zuschuss 2 Mio., 10 Jahre. Brutto: <i>Sachanlage an Bank 10</i>, <i>Bank an PRAP 2</i>; jährlich Abschreibung 1,0 − Auflösung PRAP 0,2 = 0,8. Netto: AK 8 → Abschreibung 0,8.`)}
+<h3>Komponentenansatz</h3>
+<p>Wesentliche Bestandteile mit unterschiedlicher Nutzungsdauer separat abschreiben (Triebwerke, Kabine, Rumpf, Großinspektion). Nachträgliche Kosten: Reparatur/Instandhaltung = Aufwand; Ersatz von Komponenten = alte ausbuchen, neue aktivieren; wesentliche Verbesserung = aktivieren.</p>
+${VL('Folien 6.1 · L 6-8 Euro-Air', T`Triebwerke 10/8 = 1,25 → RBW 8,75; Kabine 4/4 = 1,0 → 3,0; D-Check 2/2 = 1,0 → 1,0; Airframe 34/20 = 1,7 → 32,3; Summe RBW <b>45,05 Mio.</b>`)}
+<p><b>HGB:</b> Ansatzpflicht beim wirtschaftlichen Eigentümer, AK/HK als Obergrenze, Neubewertung verboten.</p>`);
+
+EBT('e-abschr', 14, '4.2', 'Abschreibungsverfahren', T`
+<h3>Kostenmodell</h3>
+<p>AK/HK abzüglich kumulierter Abschreibungen und Wertminderungen. Abschreibungsvolumen \(= AK - RW\) wird systematisch über die Nutzungsdauer \(N\) verteilt; Methode soll dem Nutzenverlauf entsprechen, ND/Restwert/Methode regelmäßig prüfen (Änderung = Schätzungsänderung, IAS 8).</p>
+<table class="tb"><tr><th>Verfahren</th><th>Formel</th></tr>
+<tr><td>linear</td><td>\(d_t = \frac{AK - RW}{N}\)</td></tr>
+<tr><td>leistungsabhängig</td><td>\(d_t = (AK - RW)\cdot\frac{l_t}{L}\)</td></tr>
+<tr><td>geometrisch-degressiv</td><td>\(d_t = s\cdot RBW_{t-1}\), \(s = 1 - \sqrt[N]{\frac{RW}{AK}}\)</td></tr>
+<tr><td>arithmetisch-degressiv (digital)</td><td>\(d_t = \frac{N + 1 - t}{N(N+1)/2}\cdot(AK - RW)\)</td></tr></table>
+<p>Kombination: erst degressiv, dann linear (Wechsel, sobald linear erstmals höher ist). Bei gegebenem \(s\) bleibt am Ende ein Restwert &gt; 0.</p>
+${VL('Webinar 2 · Schröder AG', T`AK 50.000, Restwert 14.000, 6 Jahre, 150.000 km → Volumen 36.000.<br>a) linear 6.000 (RBW 44.000) · b) \(s = 1 - \sqrt[6]{14.000/50.000} = 19{,}12\,\%\) → 9.560 · c) arithmetisch \(\frac{6}{21}\cdot 36.000 = 10.286\) · d) leistungsabhängig \(\frac{36.000}{150.000} = 0{,}24\) €/km × 15.000 = 3.600.`)}
+${VL('Folien 6.1 · L 6-5 LKW (Kombination)', T`AK 200.000, 5 Jahre, RW 0. Zwei Jahre degressiv auf 100.000: \(s = 1 - \sqrt{100.000/200.000} = 29{,}29\,\%\) → 58.579 und 41.421; danach linear 100.000/3 = 33.333 pro Jahr.`)}
+<div class="box tip"><b>Bilanzpolitik:</b> Gewinnminimierung im 1. Jahr → Verfahren mit der höchsten Abschreibung im 1. Jahr (meist arithmetisch- oder geometrisch-degressiv); Gewinnmaximierung → niedrigste (oft leistungsabhängig bei geringer Anfangsleistung).</div>`);
+
+EBT('e-wertm', 14, '4.3', 'Wertminderung (IAS 36) & Neubewertung', T`
+<h3>Wertminderungstest</h3>
+<p>Bei Vermögenswerten mit <b>unbegrenzter</b> Nutzungsdauer (und Goodwill) <b>jährlich</b>, sonst nur bei <b>Anzeichen</b> einer Wertminderung.</p>
+\[\text{erzielbarer Betrag} = \max(\text{Fair Value abzgl. Verkaufskosten};\ \text{Nutzungswert})\]
+<p><b>Nutzungswert</b> = Barwert der künftigen Cashflows. Ist der <b>Buchwert &gt; erzielbarer Betrag</b>, wird auf den erzielbaren Betrag abgeschrieben (<i>Wertminderungsaufwand an Sachanlage</i>). Danach wird der neue Buchwert über die Restnutzungsdauer abgeschrieben.</p>
+${VL('Webinar 2 · Wertminderung', T`Buchwert 300.000; FV − VKK = 260.000 − 10.000 = 250.000; Nutzungswert bei 5 %: \(\frac{100.000}{1{,}05} + \frac{100.000}{1{,}05^2} + \frac{100.000}{1{,}05^3} = 272.325\) → erzielbarer Betrag 272.325, Wertminderung <b>27.675</b>; danach 272.325/3 = 90.775 p. a.`)}
+<p><b>Zahlungsmittelgenerierende Einheit (CGU):</b> erzeugen nur mehrere Anlagen gemeinsam Cashflows, wird der Test für die Gruppe gemacht und die Wertminderung <b>anteilig nach Buchwerten</b> verteilt – kein Vermögenswert unter max(FV − VKK; Nutzungswert; 0).</p>
+${VL('Folien 6.1 · L 6-9', T`Anlagen 200.000 / 250.000 / 40.000 = 490.000; Nutzungswert (6 %, 4 × 75.000 + 150.000) = 371.972 → Wertminderung 118.028, verteilt 40,82 % / 51,02 % / 8,16 % = 48.179 / 60.218 / 9.631.`)}
+<h3>Neubewertungsmodell (IAS 16)</h3>
+<p>Wahlrecht: Ansatz zum Fair Value (regelmäßig neu ermittelt). <b>Über den AK/HK → OCI</b> (Neubewertungsrücklage), <b>unter bzw. bis zu den AK/HK → GuV</b>. Ein Rückgang kompensiert zuerst früher im OCI erfasste Gewinne; ein Anstieg kompensiert zuerst früher in der GuV erfasste Verluste.</p>
+${VL('Folien 6.1 · L 6-10 Grundstück', T`AK 700.000. Ende X1: 800.000 → <i>Grundstück an Ertrag OCI 100.000</i>. Ende X2: 600.000 → <i>Aufwand OCI 100.000, Aufwand GuV 100.000 an Grundstück 200.000</i>. Ende X3: 750.000 → <i>Grundstück 150.000 an Ertrag GuV 100.000, Ertrag OCI 50.000</i>.`)}
+<p><b>HGB:</b> außerplanmäßige Abschreibung nur bei voraussichtlich dauerhafter Wertminderung; entfällt der Grund, Wertaufholung (max. fortgeführte AK/HK); Neubewertung nicht gestattet.</p>`);
+
+EBT('e-immat', 14, '4.4', 'Immaterielle Vermögenswerte & Goodwill', T`
+<h3>IAS 38 – Definition</h3>
+<p>Identifizierbar (separierbar oder aus vertraglichen/gesetzlichen Rechten), nicht-monetär, ohne physische Substanz, vom Unternehmen beherrscht. Ansatz: Nutzenzufluss wahrscheinlich, Kosten verlässlich messbar.</p>
+<div class="box tip"><b>Ansatzverbote:</b> selbst geschaffener Goodwill, Forschungskosten, selbst geschaffene Marken, Drucktitel, Verlagsrechte, Kundenlisten; Gründung, Ausbildung, Werbung, Restrukturierung. Mitarbeitende (Humankapital) sind keine Vermögenswerte – Ausnahme: entgeltlich erworbene Spielerwerte im Fußball.</div>
+<h3>Forschung vs. Entwicklung</h3>
+<p><b>Forschung</b> (neue Erkenntnisse) → immer Aufwand. <b>Entwicklung</b> (Anwendung auf einen konkreten Plan vor Serienbeginn) → <b>Pflicht</b> zur Aktivierung, wenn <b>alle 6 Nachweise</b> erbracht sind („PIRATE“):</p>
+<ul><li><b>P</b>robable economic benefit – künftiger Nutzen wahrscheinlich</li><li><b>I</b>ntention to complete – Absicht zur Fertigstellung</li><li><b>R</b>esources available – Ressourcen verfügbar</li><li><b>A</b>bility to use or sell – Fähigkeit zur Nutzung/Verkauf</li><li><b>T</b>echnical feasibility – technisch realisierbar</li><li><b>E</b>xpenditure reliably measured – Ausgaben verlässlich messbar</li></ul>
+${VL('Webinar 2 · Blattgrün AG', T`Vorstandszustimmung fehlt (Absicht) und die Finanzierung hängt von noch verhandelten Zuschüssen ab (Ressourcen) → <b>keine Aktivierung</b>. Erworbene Kundendatenbank im Rahmen einer Übernahme → ansetzbar (identifizierbar, erworben).`)}
+<h3>Folgebewertung</h3>
+<p>Begrenzte Nutzungsdauer → planmäßige Abschreibung (Restwert grundsätzlich 0); <b>unbegrenzte</b> → keine Abschreibung, jährlicher Wertminderungstest („impairment only“). Neubewertung nur bei <b>aktivem Markt</b>.</p>
+<h3>Goodwill (IFRS 3)</h3>
+<p>Entsteht nur bei Unternehmenserwerb (derivativ): Kaufpreis minus neu bewertetes Nettovermögen. In der <b>Kaufpreisallokation (PPA)</b> werden alle Vermögenswerte und Schulden zum Fair Value angesetzt – auch bisher nicht bilanzierte (Marken, Kundenbeziehungen). Ist der Kaufpreis kleiner: <b>Badwill</b> → Ertrag.</p>
+\[\text{Goodwill} = \text{Kaufpreis} - (\text{VW zum FV} - \text{Schulden zum FV})\]
+${VL('Webinar 2 · Goodwill', T`Kaufpreis 5 Mio., Reinvermögen 4 Mio. → <i>Nettovermögen 4 Mio. und Goodwill 1 Mio. an Kasse 5 Mio.</i>`)}
+<p><b>IFRS:</b> keine planmäßige Abschreibung, jährlicher Impairment-Test auf CGU-Ebene; Wertminderung trifft <b>zuerst den Goodwill</b>, Rest anteilig; Goodwill-Wertminderungen sind <b>nicht umkehrbar</b>.</p>
+${VL('Folien 7.1.1 · SOUTHEAST', T`Buchwert 76.000 (Sachanlagen 50.000, Immaterielle 15.000, Sonstige 6.000, Goodwill 5.000), erzielbarer Betrag max(67.000; 65.000) = 67.000 → Wertminderung 9.000: Goodwill 5.000 auf 0, restliche 4.000 anteilig auf die übrigen 71.000.`)}
+<p><b>HGB:</b> Aktivierungs<b>wahlrecht</b> für selbst geschaffene immaterielle VG des Anlagevermögens (nur Entwicklungskosten) mit <b>Ausschüttungssperre</b> (§ 268 (8)); Goodwill wird <b>planmäßig abgeschrieben</b> (im Zweifel 10 Jahre); Wertaufholung beim Goodwill verboten.</p>`);
+
+EBT('e-vorrat', 14, '4.5', 'Vorräte (IAS 2)', T`
+<h3>Definition</h3>
+<p>Vermögenswerte, die zum Verkauf im normalen Geschäftsgang gehalten werden, sich in der Herstellung befinden oder als Roh-, Hilfs- und Betriebsstoffe verbraucht werden.</p>
+<h3>Erstbewertung</h3>
+<ul><li><b>AK:</b> Kaufpreis + direkt zurechenbare Erwerbskosten (Transport, Zölle) − Preisnachlässe</li><li><b>HK:</b> Einzelkosten + produktionsbezogene Gemeinkosten; <b>fixe</b> Gemeinkosten auf Basis der <b>Normalauslastung</b>. Unterauslastung → nicht verrechnete Fixkosten (Leerkosten) sofort Aufwand; Überauslastung → Fixkosten auf die tatsächliche Menge verteilen</li><li><b>Nicht:</b> Verwaltung, Vertrieb, außergewöhnliche Produktionskosten (Ausschuss), Lagerkosten</li></ul>
+${VL('Webinar 2 · Holzklappstühle', T`Einzelkosten 30 €/Stück, fixe Produktions-GK 30.000 €/Monat, Normalkapazität 10.000 Stück.<br>10.000 Stück: 330.000 → <b>33 €</b> · 12.000 Stück: 390.000/12.000 → <b>32,50 €</b> · 8.000 Stück: 30 + 3 = <b>33 €</b> (nur 80 % · 30.000 = 24.000 aktiviert, 6.000 Leerkosten in die GuV).`)}
+<h3>Bewertungsvereinfachung</h3>
+<table class="tb"><tr><th></th><th>FIFO</th><th>LIFO</th><th>Durchschnitt</th></tr><tr><td>Annahme</td><td>zuerst gekauft = zuerst verbraucht</td><td>zuletzt gekauft = zuerst verbraucht</td><td>gewogener/gleitender Durchschnitt</td></tr><tr><td>Endbestand</td><td>aktuelle Preise</td><td>alte Preise („Bodensatz“)</td><td>Durchschnittspreis</td></tr><tr><td>IFRS</td><td>✓</td><td><b>verboten</b></td><td>✓</td></tr><tr><td>HGB</td><td>✓</td><td>✓</td><td>✓</td></tr></table>
+${VL('Webinar 2 · Leuchtmittel AG', T`Käufe 40×22, 90×24, 150×28, 160×26, 80×23, 120×27 (640 Stück, 16.480 €), verkauft 420 → Endbestand 220: <b>FIFO 5.600</b> · <b>LIFO 5.560</b> (nach IFRS unzulässig) · <b>Durchschnitt</b> 25,75 × 220 = <b>5.665</b>.`)}
+<h3>Folgebewertung – Niederstwertprinzip</h3>
+<p>Niedrigerer Wert aus AK/HK und <b>Nettoveräußerungswert</b> (erwarteter Verkaufserlös − Kosten der Fertigstellung − Vertriebskosten). Abwertung erfolgswirksam; fallen die Gründe weg, <b>Wertaufholungspflicht</b> bis maximal zu den ursprünglichen AK/HK.</p>
+${VL('Webinar 2 · Handelsware', T`3.000 + 6.000 Stück zu 20 € = 180.000; 8.000 verkauft → 1.000 Stück Rest = 20.000. Nettoveräußerungspreis 10 €/Stück → 10.000 → Abwertung 10.000.`)}
+<p><b>Matching:</b> Vorräte „speichern“ Kosten; beim Verkauf wird der Buchwert als Umsatzkosten erfasst (sachliches Matching), Wertminderungen in der Periode ihrer Verursachung (zeitliches Matching).</p>
+<p><b>HGB:</b> FIFO und LIFO zulässig; größere Spielräume bei den HK (z. B. Verwaltungskosten); maßgeblicher Vergleichswert je nach Vorratsart vom Beschaffungs- oder Absatzmarkt.</p>`);
+
+/* ================================================================ Aufgaben Kapitel 3 */
+MCQ3('gobmc', 'e-hgb', 'Verständnis: GoB & HGB', [
+  ['Wie werden die GoB rechtlich eingeordnet?', 'als unbestimmter Rechtsbegriff, nur teilweise im HGB kodifiziert', ['als vollständig im HGB geregelte Liste', 'als IFRS-Standard', 'als Verwaltungsanweisung des Finanzamts']],
+  ['Welcher Grundsatz verlangt, dass Verluste schon bei Vorhersehbarkeit, Gewinne erst bei Realisierung erfasst werden?', 'Vorsichtsprinzip (Imparitäts- und Realisationsprinzip)', ['Stetigkeit', 'Klarheit', 'Wesentlichkeit']],
+  ['Was besagt das Verrechnungsverbot?', 'Aktiv- und Passivposten sowie Aufwendungen und Erträge dürfen nicht saldiert werden', ['Forderungen dürfen nicht abgeschrieben werden', 'Gewinne dürfen nicht ausgeschüttet werden', 'Steuern dürfen nicht verrechnet werden']],
+  ['Was verlangt die Bilanzidentität?', 'Eröffnungsbilanz = Schlussbilanz des Vorjahres', ['Handelsbilanz = Steuerbilanz', 'Aktiva = Passiva', 'Einzel- = Konzernabschluss']],
+  ['In welcher Sprache und Währung ist der HGB-Abschluss aufzustellen?', 'Deutsch und Euro', ['Englisch und Euro', 'beliebig', 'Deutsch und Landeswährung']],
+  ['Warum werden schwebende Geschäfte nach HGB nicht bilanziert?', 'weil sich Leistung und Gegenleistung regelmäßig ausgleichen', ['weil sie verboten sind', 'weil sie immer Verluste bringen', 'weil sie im Anhang stehen']],
+  ['Was ist nach HGB die Bewertungsobergrenze für Vermögensgegenstände?', 'die Anschaffungs- bzw. Herstellungskosten', ['der Fair Value', 'der Börsenkurs', 'der Wiederbeschaffungswert']],
+  ['Was gilt nach dem gemilderten Niederstwertprinzip (Anlagevermögen)?', 'außerplanmäßige Abschreibung nur bei voraussichtlich dauerhafter Wertminderung', ['immer auf den niedrigeren Marktwert abschreiben', 'nie abschreiben', 'Zuschreibung über AK erlaubt']],
+  ['Was gilt nach dem strengen Niederstwertprinzip (Umlaufvermögen)?', 'immer der niedrigere Wert aus AK/HK und Markt-/Börsenpreis', ['nur bei dauerhafter Wertminderung abschreiben', 'Bewertung zum Fair Value', 'Bewertung zum Nennwert']],
+  ['Über welchen Zeitraum wird nach HGB abgeschrieben, wenn die Nutzungsdauer nicht verlässlich schätzbar ist?', '10 Jahre', ['5 Jahre', '15 Jahre', 'gar nicht']],
+  ['Was ist das Kriterium für einen Vermögensgegenstand nach HGB?', 'abstrakte Einzelveräußerbarkeit', ['Fair Value messbar', 'Nutzung > 1 Jahr', 'rechtliches Eigentum']],
+  ['Was gilt nach HGB für ein Disagio bei einer Verbindlichkeit?', 'Aktivierungswahlrecht als ARAP', ['Aktivierungspflicht', 'Passivierung als PRAP', 'Ausweis im Anhang']],
+  ['Wann gelten die Größenkriterien nach HGB als erfüllt?', 'wenn 2 von 3 Kriterien an zwei aufeinanderfolgenden Stichtagen überschritten sind', ['wenn eines der drei Kriterien überschritten ist', 'wenn alle drei überschritten sind', 'jährlich neu nach Umsatz']],
+  ['Welche Größenklasse haben kapitalmarktorientierte Kapitalgesellschaften?', 'sie gelten stets als groß', ['je nach Bilanzsumme', 'stets als mittelgroß', 'keine Größenklasse']],
+  ['Welche drei Kriterien bestimmen die Größenklasse?', 'Bilanzsumme, Umsatzerlöse, Mitarbeitende', ['Eigenkapital, Gewinn, Umsatz', 'Börsenwert, Umsatz, Standorte', 'Bilanzsumme, Gewinn, Dividende']],
+  ['Muss eine kleine Kapitalgesellschaft ihren Abschluss prüfen lassen?', 'Nein, Prüfungspflicht erst ab mittelgroß', ['Ja, immer', 'Nur bei Verlust', 'Nur die GuV']],
+  ['Wie werden Verbindlichkeiten nach HGB bewertet?', 'zum Erfüllungsbetrag', ['zum Barwert', 'zum Fair Value', 'zum Ausgabebetrag']],
+  ['Welche Rückstellungen müssen nach HGB abgezinst werden?', 'Rückstellungen mit einer Restlaufzeit von mehr als einem Jahr', ['alle Rückstellungen', 'keine', 'nur Pensionsrückstellungen']]
+]);
+G3('publg', 'e-hgb', 'Größenkriterien (2 von 3)', () => {
+  const crit = [['Bilanzsumme', 65, 'Mio. €'], ['Umsatzerlöse', 130, 'Mio. €'], ['Mitarbeitende', 5000, '']];
+  const vals = crit.map(([, g]) => Math.random() < 0.5 ? Math.round(g * R(110, 180) / 100) : Math.round(g * R(40, 95) / 100));
+  const over = vals.filter((v, i) => v > crit[i][1]).length, pfl = over >= 2;
+  return {
+    q: T`Eine OHG mit unbeschränkt haftenden natürlichen Personen weist an zwei aufeinanderfolgenden Stichtagen aus: Bilanzsumme ${A(vals[0])} Mio. €, Umsatzerlöse ${A(vals[1])} Mio. €, ${A(vals[2])} Mitarbeitende. Schwellen nach PublG: 65 Mio. € / 130 Mio. € / 5.000. Wie viele Kriterien sind überschritten, und gilt die volle Rechnungslegungs- und Prüfungspflicht nach PublG?`,
+    fields: [num('überschrittene Kriterien =', over, 0), mc('Pflicht nach PublG?', pfl ? 'ja – mindestens 2 von 3 überschritten' : 'nein – weniger als 2 von 3 überschritten', [pfl ? 'nein – weniger als 2 von 3 überschritten' : 'ja – mindestens 2 von 3 überschritten', 'nur wenn alle 3 überschritten sind'])],
+    sol: T`${crit.map(([n, g], i) => `${n}: ${A(vals[i])} ${vals[i] > g ? '>' : '≤'} ${A(g)}`).join('; ')} → ${over} von 3. Maßgeblich: 2 von 3 an zwei aufeinanderfolgenden Stichtagen.`
+  };
+}, { nv: 2 });
+const STD = [['Ein Unternehmen nutzt eine Immobilie als eigenes Verwaltungsgebäude.', 'IAS 16'], ['Eine Immobilie wird an Dritte vermietet, um Mieteinnahmen zu erzielen.', 'IAS 40'], ['Eine Immobilie wird nicht mehr genutzt und soll innerhalb eines Jahres verkauft werden.', 'IFRS 5'], ['Ein Projektentwickler baut Wohnungen für den Verkauf an Kunden.', 'IAS 2'],
+  ['Bilanzierung einer selbst entwickelten Software.', 'IAS 38'], ['Ein Unternehmen erwirbt 100 % eines anderen Unternehmens (Goodwill).', 'IFRS 3'], ['Bilanzierung gehaltener Aktien und Anleihen.', 'IFRS 9'], ['Eine Rückstellung für einen Rechtsstreit.', 'IAS 37'], ['Prüfung, ob eine Maschine wertgemindert ist.', 'IAS 36'],
+  ['Erfassung von Umsatzerlösen aus Kundenverträgen.', 'IFRS 15'], ['Ein Investitionszuschuss der Kommune.', 'IAS 20'], ['Aktivierung von Bauzeitzinsen.', 'IAS 23'], ['Ermittlung des beizulegenden Zeitwerts.', 'IFRS 13'], ['Pensionszusagen an Mitarbeitende.', 'IAS 19'], ['Latente Steuern.', 'IAS 12'], ['Ein Unternehmen least Firmenwagen.', 'IFRS 16'], ['Ein Hersteller hält fertige Erzeugnisse auf Lager.', 'IAS 2'], ['Darstellung der Kapitalflussrechnung.', 'IAS 7'], ['Produktionsmaschinen eines Automobilherstellers.', 'IAS 16']];
+const STDS = ['IAS 2', 'IAS 7', 'IAS 12', 'IAS 16', 'IAS 19', 'IAS 20', 'IAS 23', 'IAS 36', 'IAS 37', 'IAS 38', 'IAS 40', 'IFRS 3', 'IFRS 5', 'IFRS 9', 'IFRS 13', 'IFRS 15', 'IFRS 16'];
+G3('standard', 'e-ifrs', 'Welcher Standard ist anzuwenden?', () => {
+  const [s, r] = pick(STD);
+  return { q: T`${s} Welcher Standard ist einschlägig?`, fields: [mc('', r, shuffle(STDS.filter(x => x !== r)).slice(0, 3))], sol: 'Kernfrage der IFRS-Bilanzierung: Welcher Standard passt zum Sachverhalt? Er bestimmt Ansatz und Bewertung.' };
+}, { mc: true, nv: STD.length });
+const FVL = [['Aktie der Siemens AG, Börsenkurs am Stichtag', 'Level 1'], ['Bundesanleihe mit Kurs an der Börse am Stichtag', 'Level 1'], ['nicht börsennotierte Anleihe, bewertet mit Kursen ähnlicher Anleihen', 'Level 2'], ['Immobilie, bewertet mit beobachtbaren Vergleichspreisen ähnlicher Objekte', 'Level 2'], ['Zinsswap, bewertet mit beobachtbaren Marktzinskurven', 'Level 2'],
+  ['zahlungsmittelgenerierende Einheit, bewertet mit eigenen Cashflow-Prognosen', 'Level 3'], ['Beteiligung an einem Start-up ohne Marktpreise, DCF-Bewertung', 'Level 3'], ['Markenname, bewertet mit selbst geschätzten Lizenzraten', 'Level 3']];
+G3('fvlevel', 'e-ifrs', 'Fair-Value-Hierarchie', () => {
+  const [s, r] = pick(FVL);
+  return { q: T`Welcher Stufe der Fair-Value-Hierarchie (IFRS 13) ist zuzuordnen: <b>${s}</b>?`, fields: [mc('', r, ['Level 1', 'Level 2', 'Level 3'].filter(x => x !== r))], sol: 'Level 1: notierter Preis für identische Posten · Level 2: andere beobachtbare Inputs · Level 3: nicht beobachtbare Inputs.' };
+}, { mc: true, nv: FVL.length });
+MCQ3('ifrsmc', 'e-ifrs', 'Verständnis: IFRS-Grundlagen', [
+  ['Wofür steht IAS?', 'International Accounting Standards', ['International Audit Standards', 'Internal Accounting System', 'International Asset Statement']],
+  ['Hat das IFRS-Rahmenkonzept den Rang eines Standards?', 'Nein – es ist kein Standard, die Standards gehen vor', ['Ja', 'Ja, es geht den Standards vor', 'Nur für Banken']],
+  ['Wie lautet die Definition eines Vermögenswerts nach IFRS?', 'in der Verfügungsmacht stehende Ressource aus vergangenen Ereignissen mit erwartetem künftigem Nutzenzufluss', ['alles, was einzeln veräußerbar ist', 'alles, was Geld gekostet hat', 'jede Forderung']],
+  ['Was sind die allgemeinen Ansatzkriterien im Rahmenkonzept?', 'Nutzenzufluss wahrscheinlich und Wert verlässlich ermittelbar', ['Einzelveräußerbarkeit und Eigentum', 'Nutzung > 1 Jahr und Wert > 800 €', 'Fair Value Level 1']],
+  ['Schulden werden zum Fair Value bewertet und die Bonität des Emittenten verschlechtert sich. Was folgt?', 'ein Ertrag (die Schuld wird weniger wert)', ['ein Aufwand', 'keine Auswirkung', 'eine Rückstellung']],
+  ['Ist die Kapitalflussrechnung Pflichtbestandteil eines IFRS-Abschlusses?', 'Ja (IAS 7)', ['Nein', 'Nur für Banken', 'Nur im Konzern']],
+  ['Kann eine kleine GmbH statt der HGB- eine IFRS-Bilanz aufstellen?', 'Nein – ein freiwilliger IFRS-Einzelabschluss befreit nicht vom HGB-Abschluss', ['Ja', 'Ja, mit Zustimmung der Gesellschafter', 'Ja, wenn sie prüfungspflichtig ist']],
+  ['Welcher Standard ersetzt IAS 1 ab 2027?', 'IFRS 18', ['IFRS 17', 'IFRS 15', 'IAS 8']],
+  ['Wie gliedert IFRS 18 die GuV?', 'in die Kategorien Operating, Investing und Financing', ['nach dem Gesamtkostenverfahren', 'gar nicht', 'nach dem Umsatzkostenverfahren des HGB']],
+  ['Kann nach IFRS der Bilanzwert über die AK/HK steigen?', 'Ja, soweit der Standard eine Neubewertung zum Fair Value zulässt', ['Nein, nie', 'Nur nach HGB', 'Nur bei Vorräten']],
+  ['Welches Ziel verfolgt die IFRS-Rechnungslegung primär?', 'Investorenschutz durch entscheidungsnützliche Information', ['Gläubigerschutz', 'Steuerbemessung', 'Ausschüttungsbemessung']],
+  ['Welche Rolle spielen stille Reserven nach IFRS?', 'Sie sollen vermieden werden (Fair Presentation)', ['Sie sind gewollt', 'Sie sind Pflicht', 'Sie werden im OCI gezeigt']],
+  ['Was ist ein IFRIC?', 'eine offizielle Interpretation des IFRS Interpretations Committee', ['ein neuer Standard', 'ein Prüfungsstandard', 'eine EU-Richtlinie']],
+  ['Wie heißt der Standardsetzer der IFRS?', 'IASB', ['EFRAG', 'IDW', 'DRSC']]
+]);
+const AUSZ = [['Kauf einer Maschine per Banküberweisung', 'Auszahlung, kein Aufwand'], ['Barkauf von Vorräten (noch nicht verbraucht)', 'Auszahlung, kein Aufwand'], ['Tilgung eines Bankdarlehens', 'Auszahlung, kein Aufwand'], ['Vorauszahlung der Miete für das Folgejahr', 'Auszahlung, kein Aufwand'],
+  ['Barzahlung der Löhne des Monats', 'Auszahlung und Aufwand'], ['Überweisung der Büromiete des laufenden Monats', 'Auszahlung und Aufwand'], ['Zinszahlung für das laufende Jahr', 'Auszahlung und Aufwand'],
+  ['Abschreibung einer Maschine', 'Aufwand, keine Auszahlung'], ['Bildung einer Rückstellung für einen Prozess', 'Aufwand, keine Auszahlung'], ['Zinsen sind angefallen, werden aber erst nächstes Jahr bezahlt', 'Aufwand, keine Auszahlung'], ['Wertminderung einer Sachanlage', 'Aufwand, keine Auszahlung']];
+G3('auszahlung', 'e-ansatz', 'Auszahlung oder Aufwand?', () => {
+  const [s, r] = pick(AUSZ);
+  return { q: T`Wie ist der Vorgang einzuordnen: <b>${s}</b>?`, fields: [mc('', r, ['Auszahlung, kein Aufwand', 'Auszahlung und Aufwand', 'Aufwand, keine Auszahlung'].filter(x => x !== r))], sol: 'Was aktiviert oder getilgt wird, ist kein Aufwand; Abschreibungen und Rückstellungen sind Aufwand ohne Auszahlung.' };
+}, { mc: true, nv: AUSZ.length });
+G3('hk_hgb_ifrs', 'e-ansatz', 'Herstellungskosten HGB vs. IFRS', () => {
+  const k = { mek: rA(20, 80, 1), fek: rA(15, 60, 1), sef: rA(0, 10, 1), mgk: rA(5, 20, 1), fgk: rA(10, 40, 1), afa: rA(3, 15, 1), vw: rA(5, 20, 1), soz: rA(2, 8, 1), zins: rA(1, 6, 1), vt: rA(5, 25, 1), fo: rA(2, 10, 1) };
+  const pfl = k.mek + k.fek + k.sef + k.mgk + k.fgk + k.afa, ug = pfl, og = pfl + k.vw + k.soz + k.zins, ifrs = pfl + k.soz;
+  const rows = [['Materialeinzelkosten', k.mek], ['Fertigungseinzelkosten', k.fek], ['Sondereinzelkosten der Fertigung', k.sef], ['Materialgemeinkosten', k.mgk], ['Fertigungsgemeinkosten', k.fgk], ['Abschreibung der Fertigungsanlagen', k.afa], ['Allgemeine Verwaltungskosten', k.vw], ['Betriebliche Altersversorgung (produktionsbezogen)', k.soz], ['Fremdkapitalzinsen im Herstellungszeitraum (kein qualifizierter VW)', k.zins], ['Vertriebskosten', k.vt], ['Forschungskosten', k.fo]];
+  return {
+    q: T`Kosten je Stück (in €):<table class="tb">${rows.map(([n, v]) => `<tr><td style="text-align:left">${n}</td><td>${v}</td></tr>`).join('')}</table>Bestimme die HK-Untergrenze und -Obergrenze nach HGB sowie die HK nach IFRS.`,
+    fields: [num('HGB-Untergrenze =', ug, 0, '€'), num('HGB-Obergrenze =', og, 0, '€'), num('IFRS =', ifrs, 0, '€')],
+    sol: T`Pflicht (beide): Einzelkosten + Gemeinkosten + Abschreibung = ${pfl}. HGB-Obergrenze: + Verwaltung ${k.vw} + Altersversorgung ${k.soz} + Zinsen ${k.zins} = ${og}. IFRS: + Altersversorgung ${k.soz} (produktionsbezogen Pflicht), Verwaltung verboten, Zinsen nur bei qualifizierten VW = ${ifrs}. Vertrieb und Forschung nie.`,
+    steps: [S('Pflichtbestandteile', 'Einzelkosten + Material-/Fertigungsgemeinkosten + Abschreibung', [num('HGB-Untergrenze =', ug, 0, '€')], 'Das ist die HGB-Untergrenze'), S('HGB-Wahlrechte', '+ Verwaltung, soziale Leistungen/Altersversorgung, FK-Zinsen', [num('HGB-Obergrenze =', og, 0, '€')], ''), S('IFRS', 'Pflicht + produktionsbezogene soziale Kosten; Verwaltung verboten', [num('IFRS =', ifrs, 0, '€')], 'FK-Zinsen nur bei qualifizierten Vermögenswerten')]
+  };
+}, { st: true, nv: 2 });
+MCQ3('ansatzmc', 'e-ansatz', 'Verständnis: Ansatz & Bewertung', [
+  ['Was ist der erste der vier Prüfschritte zum Bilanzansatz?', 'abstrakte Bilanzierbarkeit nach dem Rahmenkonzept', ['Ausweis nach IAS 1', 'Fristigkeit', 'Bewertung zum Fair Value']],
+  ['Welche Herstellungskosten-Bestandteile sind nach IFRS verboten, nach HGB aber erlaubt (Wahlrecht)?', 'allgemeine Verwaltungskosten', ['Vertriebskosten', 'Materialeinzelkosten', 'Forschungskosten']],
+  ['Was gilt für Vertriebskosten bei der Herstellungskostenermittlung?', 'Verbot nach HGB und IFRS', ['Pflicht nach IFRS', 'Wahlrecht nach HGB', 'Pflicht nach beiden']],
+  ['Was gilt für Entwicklungskosten nach HGB bzw. IFRS?', 'HGB Wahlrecht, IFRS Pflicht (wenn alle Kriterien erfüllt)', ['beide verboten', 'beide Pflicht', 'HGB Pflicht, IFRS Verbot']],
+  ['Was bedeutet „Was nicht aktiviert wird, ist Aufwand“?', 'Kosten, die nicht in AK/HK eingehen, mindern sofort den Gewinn', ['Aufwand darf nie aktiviert werden', 'Aktivierung ist verboten', 'nur Abschreibungen sind Aufwand']],
+  ['Ist die Tilgung eines Kredits Aufwand?', 'Nein – Auszahlung, aber kein Aufwand', ['Ja', 'Nur nach IFRS', 'Nur der Zinsanteil nicht']],
+  ['Welche HK-Grenze ergibt sich aus den reinen Pflichtbestandteilen nach HGB?', 'die Wertuntergrenze', ['die Wertobergrenze', 'der IFRS-Wert', 'der Fair Value']]
+]);
+
+/* ================================================================ Aufgaben Kapitel 4 */
+G3('ak_berechnen', 'e-sach', 'Anschaffungskosten ermitteln', () => {
+  const kp = rA(50, 800, 5) * 1000, rab = pick([0, 2, 3, 5]), items = shuffle([
+    ['Transport zum Standort', rA(2, 30, 1) * 1000, true], ['Fundament und Anschlüsse', rA(3, 25, 1) * 1000, true], ['Montage', rA(3, 20, 1) * 1000, true], ['Testlauf vor Produktionsbeginn', rA(1, 10, 1) * 1000, true], ['Einfuhrzoll', rA(1, 8, 1) * 1000, true],
+    ['Schulung der Mitarbeitenden', rA(1, 10, 1) * 1000, false], ['Reparatur eines Transportschadens', rA(1, 6, 1) * 1000, false], ['Werbekampagne für das neue Produkt', rA(5, 30, 1) * 1000, false], ['Kosten der Wartezeit nach Betriebsbereitschaft', rA(1, 5, 1) * 1000, false], ['Allgemeine Verwaltungskosten', rA(1, 8, 1) * 1000, false]]).slice(0, 6);
+  const net = kp * (1 - rab / 100), inc = items.filter(i => i[2]), ak = net + sum(inc.map(i => i[1]));
+  return {
+    q: T`Kauf einer Produktionsanlage: Kaufpreis ${E(kp)} netto${rab ? `, Rabatt ${rab} %` : ''}. Außerdem fallen an:<ul>${items.map(([n, v]) => `<li>${n}: ${E(v)}</li>`).join('')}</ul>Wie hoch sind die Anschaffungskosten nach IAS 16?`,
+    fields: [numE('AK =', ak)],
+    sol: T`Kaufpreis ${rab ? `− Rabatt = ${A(net)}` : A(net)} + ${inc.map(i => `${i[0]} ${A(i[1])}`).join(' + ') || '–'} = <b>${A(ak)}</b>. Nicht aktivierbar: ${items.filter(i => !i[2]).map(i => i[0]).join(', ') || '–'} (nicht nötig, um die Anlage betriebsbereit zu machen).`,
+    steps: [S('Kaufpreis', 'netto, abzüglich Rabatt', [numE('Kaufpreis netto =', net)], ''), S('Direkt zurechenbare Kosten', 'bis zur Betriebsbereitschaft', [numE('Summe Nebenkosten =', ak - net)], 'Schulung, Werbung, Reparaturen von Schäden, Verwaltung und Wartezeiten gehören nicht dazu'), S('Anschaffungskosten', '', [numE('AK =', ak)], '')]
+  };
+}, { st: true, nv: 3 });
+G3('ak_ust', 'e-sach', 'AK mit Umsatzsteuer und Nebenkosten', () => {
+  const br = rA(20, 300, 1) * 1190, z = rA(1, 9, 1) * 1000, tr = rA(2, 40, 1) * 1000, fehl = rA(1, 10, 1) * 500, net = br / 1.19, ak = net + z + tr;
+  return {
+    q: T`Kauf einer Spezialmaschine für ${E(br)} inkl. 19 % USt (vorsteuerabzugsberechtigt). Zusätzlich: Einfuhrzoll ${E(z)}, Transport ${E(tr)}. Weil die Inbetriebnahme wegen eines unebenen Bodens fehlschlägt, entstehen weitere ${E(fehl)} zur Fehlerbehebung. Wie hoch sind die AK?`,
+    fields: [numE('AK =', ak)],
+    sol: T`Netto ${A(br)} / 1,19 = ${A(net)} (Vorsteuer ist erstattungsfähig) + Zoll ${A(z)} + Transport ${A(tr)} = <b>${A(ak)}</b>. Die Fehlerbehebung (${A(fehl)}) ist Aufwand (vgl. Webinar 2, Lampe AG).`,
+    steps: [S('Netto-Kaufpreis', 'brutto / 1,19', [numE('Kaufpreis netto =', net)], ''), S('Nebenkosten addieren', 'Zoll + Transport', [numE('AK =', ak)], 'Fehlerbehebung nicht')]
+  };
+}, { st: true });
+G3('fk_aktiv', 'e-sach', 'Fremdkapitalkosten aktivieren (IAS 23)', () => {
+  const a = rA(10, 60, 2), e = a + rA(10, 40, 2), avg = (a + e) / 2, dd = rA(5, Math.floor(avg) - 2, 1), rd = pick([4, 5, 6]), rg = pick([7, 8, 10]), rest = avg - dd, akt = dd * rd / 100 + rest * rg / 100;
+  return {
+    q: T`Bau einer Produktionshalle (Bauzeit 3 Jahre, qualifizierter Vermögenswert). Aktivierte Herstellungskosten zu Jahresbeginn ${A(a)} Mio. €, zum Jahresende ${A(e)} Mio. €. Finanzierung: eigens aufgenommenes Darlehen ${A(dd)} Mio. € zu ${rd} %, der Rest aus allgemeinen Anleihen zu ${rg} %. Alle Zinsen wurden bisher als Aufwand gebucht. Wie viel ist zu aktivieren, und wie lautet die Korrekturbuchung?${bookHint}`,
+    fields: [num('Ø gebundenes Kapital =', avg, 2, 'Mio. €'), num('aktivierbare FK-Kosten =', akt, 3, 'Mio. €'), BOOK([['Sachanlagen', akt]], [['Zinsaufwand', akt]], ['Zinsaufwand ' + A(akt), 'Bank ' + A(akt), 'Sachanlagen ' + A(dd * rd / 100)])],
+    sol: T`Ø Kapital \(\frac{${A(a)} + ${A(e)}}{2} = ${nt(avg)}\); direkt ${A(dd)} × ${rd} % = ${nt(dd * rd / 100, 3)}; allgemein ${nt(rest)} × ${rg} % = ${nt(rest * rg / 100, 3)}; Summe ${nt(akt, 3)} Mio. Buchung: ${bookStr([['Sachanlagen', akt]], [['Zinsaufwand', akt]])} (Mio. €).`,
+    steps: [S('Durchschnittlich gebundenes Kapital', '(Anfang + Ende) / 2', [num('Ø gebundenes Kapital =', avg, 2, 'Mio. €')], ''), S('Finanzierungsquellen', 'zuerst direkt zurechenbar, Rest allgemein', [num('allgemein finanziert =', rest, 2, 'Mio. €')], ''),
+      S('Zinsen', 'direkt × Darlehenszins + allgemein × Anleihezins', [num('aktivierbare FK-Kosten =', akt, 3, 'Mio. €')], ''), S('Korrekturbuchung', 'zu viel Aufwand gebucht', [BOOK([['Sachanlagen', akt]], [['Zinsaufwand', akt]], ['Zinsaufwand ' + A(akt), 'Bank ' + A(akt)])], '')]
+  };
+}, { st: true, nv: 2 });
+G3('zuschuss', 'e-sach', 'Investitionszuschuss (IAS 20)', () => {
+  const ak = rA(2, 40, 1) * 500000, zu = Math.round(ak * R(10, 40) / 100 / 100000) * 100000, nd = pick([5, 8, 10, 20]), brutto = Math.random() < 0.5;
+  const ab = ak / nd, aufl = zu / nd, net = ab - aufl;
+  const f = brutto ? [numE('Abschreibung p. a. =', ab), numE('Auflösung PRAP p. a. =', aufl), numE('Nettoaufwand p. a. =', net), BOOK([['Bank', zu]], [['PRAP', zu]], ['Sachanlagen ' + A(zu), 'Sonstige betriebliche Erträge ' + A(zu)], 'Buchung des Zuschusses')]
+    : [numE('Buchwert bei Zugang =', ak - zu), numE('Abschreibung p. a. =', (ak - zu) / nd), BOOK([['Bank', zu]], [['Sachanlagen', zu]], ['PRAP ' + A(zu), 'Sonstige betriebliche Erträge ' + A(zu)], 'Buchung des Zuschusses')];
+  return {
+    q: T`Kauf einer Produktionsanlage für ${E(ak)}, Nutzungsdauer ${nd} Jahre (linear). Die Kommune gewährt einen Investitionszuschuss von ${E(zu)}. Das Unternehmen wendet die <b>${brutto ? 'Brutto' : 'Netto'}methode</b> an.${bookHint}`,
+    fields: f,
+    sol: brutto ? T`Sachanlage ${A(ak)}, Zuschuss als PRAP: ${bookStr([['Bank', zu]], [['PRAP', zu]])}. Jährlich Abschreibung ${A(ab)} − Auflösung ${A(aufl)} = ${A(net)}.` : T`AK − Zuschuss = ${A(ak - zu)}: ${bookStr([['Bank', zu]], [['Sachanlagen', zu]])}. Abschreibung ${A((ak - zu) / nd)} p. a. – Ergebnis wie bei der Bruttomethode.`
+  };
+}, { nv: 2 });
+G3('komponenten', 'e-sach', 'Komponentenansatz', () => {
+  const k = [['Triebwerke', rA(4, 12, 1), pick([6, 8, 10])], ['Kabinenausstattung', rA(2, 6, 1), pick([4, 5])], ['Großinspektion (D-Check)', rA(1, 3, 1), pick([2, 3])]], tot = rA(40, 80, 1), rest = tot - sum(k.map(x => x[1])), nr = pick([15, 20, 25]);
+  const all = k.concat([['Rumpf und Rest', rest, nr]]), d = all.map(x => x[1] / x[2]), rbw = all.map((x, i) => x[1] - d[i]);
+  return {
+    q: T`Kauf eines Flugzeugs für ${A(tot)} Mio. € am 1.1. Komponenten (Mio. €, Restnutzungsdauer): ${all.map(x => `${x[0]} ${A(x[1])} (${x[2]} J.)`).join(', ')}. Restwerte 0, linear. Wie hoch ist die Abschreibung im ersten Jahr und der Restbuchwert am 31.12.?`,
+    fields: [num('Abschreibung gesamt =', sum(d), 3, 'Mio. €'), num('Restbuchwert gesamt =', sum(rbw), 3, 'Mio. €')],
+    sol: T`${all.map((x, i) => `${x[0]}: ${A(x[1])}/${x[2]} = ${nt(d[i], 3)}`).join('; ')}. Summe ${nt(sum(d), 3)}; RBW ${nt(sum(rbw), 3)} Mio. € (vgl. Euro-Air 45,05).`,
+    steps: [S('Abschreibung je Komponente', 'AK / Restnutzungsdauer', all.map((x, i) => num(x[0] + ' =', d[i], 3, 'Mio. €')), ''), S('Summen', '', [num('Abschreibung gesamt =', sum(d), 3, 'Mio. €'), num('Restbuchwert gesamt =', sum(rbw), 3, 'Mio. €')], 'RBW = AK − Abschreibung')]
+  };
+}, { st: true });
+const SACHJA = [['Verwaltungsgebäude des Unternehmens', true, ''], ['Produktionsmaschine eines Autoherstellers', true, ''], ['Auto, das der Hersteller produziert hat und verkaufen möchte', false, 'Vorrat (IAS 2)'], ['Auto, das der Hersteller per Operating Lease für 3 Jahre vermietet', true, ''], ['Bürogebäude, das zur Erzielung von Mieteinnahmen vermietet wird', false, 'Renditeimmobilie (IAS 40)'],
+  ['Firmenwagen des Geschäftsführers', true, ''], ['Software-Lizenz', false, 'immateriell (IAS 38)'], ['Ersatzteile, die in weniger als einem Jahr verbraucht werden', false, 'Vorrat (IAS 2)'], ['Lagerhalle eines Händlers', true, '']];
+G3('sachja', 'e-sach', 'Sachanlage oder nicht?', () => {
+  const [s, r, w] = pick(SACHJA);
+  return { q: T`Ist das eine Sachanlage nach IAS 16: <b>${s}</b>?`, fields: [mc('', r ? 'ja' : 'nein – ' + w, r ? ['nein – Vorrat (IAS 2)', 'nein – Renditeimmobilie (IAS 40)'] : ['ja', w.includes('IAS 2') ? 'nein – Renditeimmobilie (IAS 40)' : 'nein – Vorrat (IAS 2)'])], sol: 'Sachanlage: materiell, für Herstellung/Lieferung, Vermietung oder Verwaltung, Nutzung länger als eine Periode.' };
+}, { mc: true, nv: SACHJA.length });
+MCQ3('sachmc', 'e-sach', 'Verständnis: Sachanlagen', [
+  ['Gehören Schulungskosten für Mitarbeitende zu den AK einer Anlage?', 'Nein', ['Ja', 'Nur nach HGB', 'Nur bei Software']],
+  ['Gehören Kosten für Testläufe vor Produktionsbeginn zu den AK?', 'Ja – sie sind nötig für die Betriebsbereitschaft', ['Nein', 'Nur zu 50 %', 'Nur nach HGB']],
+  ['Wann sind Fremdkapitalkosten nach IFRS zu aktivieren?', 'bei qualifizierten Vermögenswerten (Herstellung > 1 Jahr)', ['immer', 'nie', 'nur nach HGB']],
+  ['Wie behandelt das HGB Bauzeitzinsen?', 'Wahlrecht', ['Pflicht', 'Verbot', 'nur im Anhang']],
+  ['Welche Methoden erlaubt IAS 20 für Investitionszuschüsse?', 'Bruttomethode (PRAP) oder Nettomethode (Kürzung der AK)', ['nur sofortiger Ertrag', 'nur Erfassung im OCI', 'nur Erfassung als Eigenkapital']],
+  ['Was besagt der Komponentenansatz?', 'wesentliche Teile mit unterschiedlicher Nutzungsdauer werden separat abgeschrieben', ['jede Schraube wird separat bilanziert', 'alle Teile haben dieselbe Nutzungsdauer', 'Komponenten werden nicht abgeschrieben']],
+  ['Wie sind laufende Reparaturen und Instandhaltung zu erfassen?', 'als Aufwand', ['als nachträgliche AK', 'als Rückstellung', 'als OCI']],
+  ['Wie werden erstmalig geschätzte Abbruchkosten behandelt?', 'Teil der AK/HK, gegen Rückstellung (IAS 37)', ['sofortiger Aufwand', 'gar nicht', 'erst bei Abbruch']],
+  ['Wie wird der Gewinn aus dem Abgang einer Sachanlage gezeigt?', 'netto als Ertrag, nicht als Umsatzerlös', ['als Umsatzerlös', 'im OCI', 'gar nicht']],
+  ['Ist nach HGB eine Neubewertung von Sachanlagen erlaubt?', 'Nein', ['Ja', 'Nur bei Grundstücken', 'Nur für Konzerne']]
+]);
+
+/* Abschreibungen */
+G3('abschr_vier', 'e-abschr', 'Abschreibung im 1. Jahr: vier Verfahren', () => {
+  let ak, rw, n, L, l1; do { n = pick([4, 5, 6, 8]); ak = rA(20, 200, 1) * 1000; rw = Math.round(ak * R(10, 35) / 100 / 1000) * 1000; L = rA(10, 30, 1) * 10000; l1 = Math.round(L / n * R(40, 160) / 100 / 1000) * 1000; } while (rw <= 0);
+  const vol = ak - rw, lin = vol / n, s = 1 - (rw / ak) ** (1 / n), geo = ak * s, ari = vol * n / (n * (n + 1) / 2), lei = vol * l1 / L;
+  return {
+    q: T`Ein Firmenwagen wird für ${E(ak)} gekauft und soll nach ${n} Jahren für ${E(rw)} verkauft werden. Erwartete Laufleistung ${A(L)} km, im 1. Jahr ${A(l1)} km. Wie hoch ist die Abschreibung im 1. Jahr nach jedem Verfahren?`,
+    fields: [num('linear =', lin, 2, '€'), num(T`Satz \(s\) (geometrisch) =`, s * 100, 2, '%'), num('geometrisch-degressiv =', geo, 0, '€'), num('arithmetisch-degressiv =', ari, 0, '€'), num('leistungsabhängig =', lei, 0, '€')],
+    sol: T`Volumen ${A(vol)}. Linear \(${A(vol)}/${n} = ${nt(lin)}\); \(s = 1 - \sqrt[${n}]{${A(rw)}/${A(ak)}} = ${pt(s)}\) → ${A(Math.round(geo))}; arithmetisch \(\frac{${n}}{${n * (n + 1) / 2}}\cdot ${A(vol)} = ${A(Math.round(ari))}\); leistungsabhängig \(\frac{${A(vol)}}{${A(L)}}\cdot ${A(l1)} = ${A(Math.round(lei))}\).`,
+    steps: [S('Abschreibungsvolumen & linear', 'AK − Restwert, durch N', [numE('Volumen =', vol), num('linear =', lin, 2, '€')], ''), S('Geometrisch-degressiv', T`s = 1 - \sqrt[N]{RW/AK},\ d_1 = s\cdot AK`, [num(T`Satz \(s\) =`, s * 100, 2, '%'), num('geometrisch-degressiv =', geo, 0, '€')], 'Achtung: auf den Buchwert (AK), nicht aufs Volumen'),
+      S('Arithmetisch-degressiv', T`\frac{N}{1 + 2 + \dots + N}\cdot\text{Volumen}`, [num('arithmetisch-degressiv =', ari, 0, '€')], `Summe der Jahresziffern = ${n * (n + 1) / 2}`), S('Leistungsabhängig', 'Volumen / Gesamtleistung × Leistung Jahr 1', [num('leistungsabhängig =', lei, 0, '€')], T`\(${nt(vol / L, 4)}\) € pro km`)]
+  };
+}, { st: true, nv: 4 });
+G3('abschr_jahr', 'e-abschr', 'Abschreibung und Restbuchwert im Jahr t', () => {
+  const m = pick(['lin', 'geo', 'ari']), n = pick([4, 5, 6, 8, 10]), ak = rA(10, 200, 1) * 1000, rw = m === 'geo' ? 0 : pick([0, Math.round(ak * R(5, 20) / 100 / 1000) * 1000]), t = R(2, Math.min(4, n));
+  let d, rbw, how, sg;
+  if (m === 'lin') { d = (ak - rw) / n; rbw = ak - t * d; how = T`\(d = \frac{${A(ak)} - ${A(rw)}}{${n}}\) jedes Jahr gleich`; sg = 'linear'; }
+  else if (m === 'geo') { const s = pick([0.2, 0.25, 0.3]); rbw = ak * (1 - s) ** t; d = ak * (1 - s) ** (t - 1) * s; how = T`\(RBW_{${t - 1}} = ${A(ak)}\cdot ${ntc(1 - s, 2)}^{${t - 1}} = ${nt(ak * (1 - s) ** (t - 1))}\), \(d_${t} = ${ptc(s, 0)}\cdot RBW_{${t - 1}}\)`; sg = `geometrisch-degressiv mit \\(s = ${ptc(s, 0)}\\)`; }
+  else { const D = n * (n + 1) / 2, vol = ak - rw; d = (n + 1 - t) / D * vol; rbw = ak - sum(Array.from({ length: t }, (_, i) => (n - i) / D * vol)); how = T`\(d_${t} = \frac{${n + 1 - t}}{${D}}\cdot ${A(vol)}\)`; sg = 'arithmetisch-degressiv'; }
+  return {
+    q: T`Eine Maschine wird Anfang Jahr 1 für ${E(ak)} beschafft, Nutzungsdauer ${n} Jahre${rw ? `, Restwert ${E(rw)}` : ''}, Abschreibung ${sg}. Wie hoch sind die Abschreibung in Jahr ${t} und der Restbuchwert am Ende von Jahr ${t}?`,
+    fields: [num(`Abschreibung Jahr ${t} =`, d, 2, '€'), num(`RBW Ende Jahr ${t} =`, rbw, 2, '€')],
+    sol: T`${how} = ${nt(d)}; Restbuchwert ${nt(rbw)}.`
+  };
+}, { nv: 3 });
+G3('abschr_kombi', 'e-abschr', 'Kombination degressiv → linear', () => {
+  const ak = rA(10, 100, 1) * 10000, n = pick([5, 6, 8]), k = pick([2, 3]), z = Math.round(ak * R(35, 60) / 100 / 1000) * 1000, s = 1 - (z / ak) ** (1 / k), d1 = ak * s, lin = z / (n - k);
+  return {
+    q: T`Kauf eines LKW für ${E(ak)}, Nutzungsdauer ${n} Jahre, Restwert 0. In den ersten ${k} Jahren wird geometrisch-degressiv auf ${E(z)} abgeschrieben, danach linear. Bestimme \(s\), die Abschreibung im 1. Jahr und die jährliche lineare Abschreibung ab Jahr ${k + 1}.`,
+    fields: [num(T`\(s\) =`, s * 100, 2, '%'), num('Abschreibung Jahr 1 =', d1, 0, '€'), num(`lineare Abschreibung ab Jahr ${k + 1} =`, lin, 0, '€')],
+    sol: T`\(s = 1 - \sqrt[${k}]{\frac{${A(z)}}{${A(ak)}}} = ${pt(s)}\); \(d_1 = ${A(Math.round(d1))}\); danach \(\frac{${A(z)}}{${n - k}} = ${A(Math.round(lin))}\) (vgl. L 6-5: 29,29 %, 58.579, 33.333).`,
+    steps: [S('Satz bestimmen', T`s = 1 - \sqrt[k]{\frac{\text{Zielwert}}{AK}}`, [num(T`\(s\) =`, s * 100, 2, '%')], ''), S('Erstes Jahr', 's × AK', [num('Abschreibung Jahr 1 =', d1, 0, '€')], ''), S('Linearer Rest', 'Zielwert / Restnutzungsdauer', [num(`lineare Abschreibung ab Jahr ${k + 1} =`, lin, 0, '€')], '')]
+  };
+}, { st: true });
+G3('abschr_pol', 'e-abschr', 'Abschreibung & Bilanzpolitik', () => {
+  const ak = rA(10, 50, 1) * 10000, n = 5, L = 600000, l1 = pick([45000, 60000, 80000]), vol = ak;
+  const v = { 'zeitlich-linear': vol / n, 'leistungsabhängig': vol * l1 / L, 'geometrisch-degressiv (s = 25 %)': ak * 0.25, 'arithmetisch-degressiv': vol * 5 / 15 };
+  const mx = Object.keys(v).reduce((a, b) => v[a] >= v[b] ? a : b), mn = Object.keys(v).reduce((a, b) => v[a] <= v[b] ? a : b), min = Math.random() < 0.6;
+  const r = min ? mx : mn;
+  return { q: T`LKW: AK ${E(ak)}, 5 Jahre, Restwert 0, Gesamtlaufleistung 600.000 km, im 1. Jahr ${A(l1)} km. Welches Verfahren wählt ein Unternehmen mit <b>${min ? 'gewinnminimierender' : 'gewinnmaximierender'}</b> Bilanzpolitik im 1. Jahr?`, fields: [mc('', r, Object.keys(v).filter(x => x !== r))], sol: Object.keys(v).map(k => `${k}: ${A(Math.round(v[k]))}`).join(' · ') + ` → ${min ? 'höchste' : 'niedrigste'} Abschreibung: ${r}.` };
+}, { mc: true, nv: 6 });
+MCQ3('abschrmc', 'e-abschr', 'Verständnis: Abschreibungen', [
+  ['Was wird bei der planmäßigen Abschreibung verteilt?', 'das Abschreibungsvolumen (AK − Restwert) über die Nutzungsdauer', ['der Fair Value', 'der Kaufpreis inkl. USt', 'der Restwert']],
+  ['Wie werden Änderungen von Nutzungsdauer oder Methode behandelt?', 'als Schätzungsänderung nach IAS 8 (prospektiv)', ['als Fehler rückwirkend', 'gar nicht', 'im OCI']],
+  ['Wonach soll die Abschreibungsmethode gewählt werden?', 'nach dem erwarteten Nutzenverlauf', ['nach dem Steuerrecht', 'nach dem höchsten Gewinn', 'immer linear']],
+  ['Was passiert bei geometrisch-degressiver Abschreibung mit gegebenem s?', 'am Ende bleibt ein Restbuchwert > 0', ['der Buchwert wird negativ', 'die Abschreibung steigt', 'es gibt keinen Restwert']],
+  ['Wann wechselt man (Faustregel) von degressiv zu linear?', 'in der Periode, in der die lineare Abschreibung erstmals höher ist', ['immer nach 2 Jahren', 'nie', 'wenn der Fair Value sinkt']],
+  ['Wie verläuft die arithmetisch-degressive Abschreibung?', 'sie sinkt jedes Jahr um den gleichen Betrag', ['sie sinkt um den gleichen Prozentsatz', 'sie ist konstant', 'sie steigt']],
+  ['Bei welchem Verfahren ist die Abschreibung je verbrauchter Leistungseinheit konstant?', 'leistungsabhängige Abschreibung', ['lineare', 'geometrisch-degressive', 'arithmetisch-degressive']],
+  ['Was ist die kumulierte Abschreibung?', 'Summe aller bisherigen Abschreibungen', ['Abschreibung des laufenden Jahres', 'der Restwert', 'die Wertminderung']]
+]);
+
+/* Wertminderung & Neubewertung */
+G3('wertminderung', 'e-wertm', 'Wertminderungstest (IAS 36)', () => {
+  let bw, cf, n, r, fv, vkk, nw, eb; do { bw = rA(100, 900, 10) * 1000; n = pick([3, 4, 5]); r = pick([0.05, 0.06, 0.08]); cf = Math.round(bw / n * R(60, 110) / 100 / 1000) * 1000; fv = Math.round(bw * R(60, 100) / 100 / 1000) * 1000; vkk = rA(2, 20, 1) * 1000; nw = pv(Array(n).fill(cf), r); eb = Math.max(fv - vkk, nw); } while (eb >= bw);
+  const wm = bw - eb, rnd_ = eb / n;
+  return {
+    q: T`Restbuchwert einer Sachanlage ${E(bw)}. Erwartete Nettoeinzahlungen ${E(cf)} p. a. über ${n} Jahre (Zinssatz \(${ptc(r, 0)}\)). Beizulegender Zeitwert ${E(fv)}, Verkaufskosten ${E(vkk)}. Ermittle Nutzungswert, erzielbaren Betrag, Wertminderung und die neue jährliche Abschreibung.${bookHint}`,
+    fields: [num('Nutzungswert =', nw, 0, '€'), num('erzielbarer Betrag =', eb, 0, '€'), num('Wertminderung =', wm, 0, '€'), BOOK([['Wertminderungsaufwand', rnd(wm, 0)]], [['Sachanlagen', rnd(wm, 0)]], ['Abschreibungen ' + A(rnd(wm, 0)), 'Sachanlagen ' + A(rnd(fv - vkk, 0))]), num('Abschreibung p. a. danach =', rnd_, 0, '€')],
+    sol: T`Nutzungswert \(= \sum \frac{${A(cf)}}{${ntc(1 + r, 2)}^t} = ${A(Math.round(nw))}\); FV − VKK = ${A(fv - vkk)}; erzielbarer Betrag = höherer Wert = ${A(Math.round(eb))}. Buchwert ${A(bw)} > ${A(Math.round(eb))} → Wertminderung ${A(Math.round(wm))}; danach ${A(Math.round(eb))}/${n} = ${A(Math.round(rnd_))} p. a.`,
+    steps: [S('Nutzungswert', 'Barwert der Cashflows', [num('Nutzungswert =', nw, 0, '€')], T`\(\frac{${A(cf)}}{${ntc(1 + r, 2)}} + \frac{${A(cf)}}{${ntc(1 + r, 2)}^2} + \dots\)`), S('Erzielbarer Betrag', 'max(FV − Verkaufskosten; Nutzungswert)', [num('erzielbarer Betrag =', eb, 0, '€')], `FV − VKK = ${A(fv - vkk)}`),
+      S('Wertminderung buchen', 'Buchwert − erzielbarer Betrag', [num('Wertminderung =', wm, 0, '€'), BOOK([['Wertminderungsaufwand', rnd(wm, 0)]], [['Sachanlagen', rnd(wm, 0)]], ['Abschreibungen ' + A(rnd(wm, 0))])], ''), S('Neue Abschreibung', 'neuer Buchwert / Restnutzungsdauer', [num('Abschreibung p. a. danach =', rnd_, 0, '€')], '')]
+  };
+}, { st: true, nv: 3 });
+G3('cgu', 'e-wertm', 'Wertminderung in einer CGU verteilen', () => {
+  const b = [rA(50, 300, 10), rA(50, 300, 10), rA(10, 80, 5)].map(x => x * 1000), tot = sum(b), eb = Math.round(tot * R(60, 90) / 100 / 1000) * 1000, wm = tot - eb, sh = b.map(x => x / tot), al = sh.map(x => x * wm);
+  return {
+    q: T`Drei Anlagen bilden eine zahlungsmittelgenerierende Einheit: Buchwerte ${b.map(E).join(', ')}. Der erzielbare Betrag der Einheit beträgt ${E(eb)}. Wie hoch ist die Wertminderung insgesamt, und wie viel entfällt auf jede Anlage (anteilig nach Buchwerten)?`,
+    fields: [numE('Wertminderung gesamt =', wm), num('Anlage 1 =', al[0], 2, '€'), num('Anlage 2 =', al[1], 2, '€'), num('Anlage 3 =', al[2], 2, '€')],
+    sol: T`${A(tot)} − ${A(eb)} = ${A(wm)}; Anteile ${sh.map(x => '\\('+pt(x)+'\\)').join(' / ')} → ${al.map(x => nt(x)).join(' / ')} (Untergrenze je Anlage: max(FV − VKK; Nutzungswert; 0)).`,
+    steps: [S('Gesamte Wertminderung', 'Summe Buchwerte − erzielbarer Betrag', [numE('Wertminderung gesamt =', wm)], ''), S('Anteilig verteilen', 'Buchwert / Summe × Wertminderung', [num('Anlage 1 =', al[0], 2, '€'), num('Anlage 2 =', al[1], 2, '€'), num('Anlage 3 =', al[2], 2, '€')], '')]
+  };
+}, { st: true });
+G3('neubewertung', 'e-wertm', 'Neubewertung eines Grundstücks', () => {
+  const ak = rA(3, 12, 1) * 100000, steps_ = 3; let fvs; do { fvs = Array.from({ length: steps_ }, () => Math.round(ak * R(55, 150) / 100 / 10000) * 10000); } while (new Set([ak, ...fvs]).size < 4 || !fvs.some(x => x > ak) || !fvs.some(x => x < ak));
+  // laufende Logik: OCI-Rücklage und kumulierter GuV-Verlust
+  let bw = ak, oci = 0, guvL = 0; const res = fvs.map(fv => { const d = fv - bw; let g = 0, o = 0;
+    if (d > 0) { const comp = Math.min(d, guvL); g = comp; guvL -= comp; o = d - comp; oci += o; } else { const comp = Math.min(-d, oci); o = -comp; oci -= comp; g = d + comp; guvL += -g; }
+    bw = fv; return { fv, d, g, o }; });
+  const j = R(0, steps_ - 1), x = res[j], sol = [], hab = [];
+  let nbx;
+  if (x.d > 0) { sol.push(['Grundstücke', x.d]); if (x.g) hab.push(['Ertrag GuV', x.g]); if (x.o) hab.push(['Ertrag OCI', x.o]); }
+  else { if (x.o) sol.push(['Aufwand OCI', -x.o]); if (x.g) sol.push(['Aufwand GuV', -x.g]); hab.push(['Grundstücke', -x.d]); }
+  nbx = shuffle(['Grundstücke', 'Ertrag GuV', 'Aufwand GuV', 'Ertrag OCI', 'Aufwand OCI'].flatMap(k => [ent([k, Math.abs(x.d)]), ent([k, Math.abs(x.g || x.o)])])).filter(v => !sol.concat(hab).some(e => ent(e) === v)).slice(0, 3);
+  return {
+    q: T`Ein selbst genutztes Grundstück wurde Anfang Jahr 1 für ${E(ak)} erworben und wird jährlich nach IAS 16 neu bewertet. Fair Values: ${res.map((r, i) => `Ende Jahr ${i + 1}: ${E(r.fv)}`).join(', ')}. Wie wirkt die Neubewertung <b>Ende Jahr ${j + 1}</b> auf GuV und OCI (Ertrag +, Aufwand −), und wie lautet die Buchung?${bookHint}`,
+    fields: [numE('Effekt GuV =', x.g), numE('Effekt OCI =', x.o), BOOK(sol, hab, nbx)],
+    sol: T`Regel: über den AK → OCI; unter bzw. bis zu den AK → GuV; erst frühere Effekte umkehren.<br>${res.map((r, i) => `Jahr ${i + 1}: Δ ${A(r.d)} → GuV ${A(r.g)}, OCI ${A(r.o)}`).join('<br>')}<br>Buchung Ende Jahr ${j + 1}: ${bookStr(sol, hab)}.`,
+    steps: res.slice(0, j + 1).map((r, i) => S(`Ende Jahr ${i + 1}`, `Buchwert → ${A(r.fv)}`, i === j ? [numE('Effekt GuV =', r.g), numE('Effekt OCI =', r.o), BOOK(sol, hab, nbx)] : [numE(`GuV Jahr ${i + 1} =`, r.g), numE(`OCI Jahr ${i + 1} =`, r.o)], 'Steigerung über AK → OCI; Rückgang zuerst gegen OCI-Rücklage, dann GuV'))
+  };
+}, { st: true, nv: 3 });
+MCQ3('wertmmc', 'e-wertm', 'Verständnis: Wertminderung & Neubewertung', [
+  ['Wann muss ein Wertminderungstest bei Sachanlagen mit begrenzter Nutzungsdauer durchgeführt werden?', 'nur bei Anzeichen einer Wertminderung', ['jährlich', 'nie', 'monatlich']],
+  ['Was ist der erzielbare Betrag?', 'der höhere Wert aus Fair Value abzgl. Verkaufskosten und Nutzungswert', ['der niedrigere der beiden', 'immer der Fair Value', 'der Buchwert']],
+  ['Was ist der Nutzungswert?', 'Barwert der künftigen Cashflows aus dem Vermögenswert', ['der Börsenkurs', 'die AK', 'der Restwert']],
+  ['Wann liegt eine Wertminderung vor?', 'wenn der Buchwert über dem erzielbaren Betrag liegt', ['wenn der Buchwert unter dem erzielbaren Betrag liegt', 'immer bei Verlusten', 'wenn der Fair Value steigt']],
+  ['Wie werden positive Neubewertungsdifferenzen über die AK erfasst?', 'erfolgsneutral im OCI (Neubewertungsrücklage)', ['in der GuV', 'gar nicht', 'als Umsatzerlös']],
+  ['Ein Grundstück fällt unter die AK, vorher gab es keine OCI-Gewinne. Wo wird der Rückgang erfasst?', 'in der GuV (Aufwand)', ['im OCI', 'gar nicht', 'als Rückstellung']],
+  ['Was gilt nach HGB bei vorübergehender Wertminderung einer Sachanlage?', 'keine außerplanmäßige Abschreibung (gemildertes Niederstwertprinzip)', ['Pflicht zur Abschreibung', 'Neubewertung', 'Rückstellung bilden']],
+  ['Was ist eine zahlungsmittelgenerierende Einheit (CGU)?', 'kleinste Gruppe von Vermögenswerten, die weitgehend unabhängige Cashflows erzeugt', ['ein Bankkonto', 'ein Geschäftsjahr', 'eine Tochtergesellschaft immer']]
+]);
+
+/* Immaterielle Vermögenswerte */
+G3('goodwill', 'e-immat', 'Goodwill aus einer Übernahme', () => {
+  const vw = rA(20, 200, 1) * 100000, sch = Math.round(vw * R(30, 70) / 100 / 100000) * 100000, sr = rA(0, 30, 1) * 100000, mk = rA(0, 20, 1) * 100000, nv = vw + sr + mk - sch, kp = nv + rA(-5, 40, 1) * 100000, gw = kp - nv;
+  return {
+    q: T`Ein Unternehmen erwirbt 100 % der Z GmbH für ${E(kp)}. Buchwerte der Z: Vermögenswerte ${E(vw)}, Schulden ${E(sch)}. In der Kaufpreisallokation zeigen sich stille Reserven in Sachanlagen von ${E(sr)} und ein bisher nicht bilanzierter Markenname mit Fair Value ${E(mk)}. Wie hoch ist das neu bewertete Nettovermögen und der ${gw >= 0 ? 'Goodwill' : 'Badwill'}?${bookHint}`,
+    fields: [numE('Nettovermögen (FV) =', nv), numE(gw >= 0 ? 'Goodwill =' : 'Badwill (Ertrag) =', Math.abs(gw)), gw >= 0 ? BOOK([['Nettovermögen', nv], ['Goodwill', gw]], [['Kasse', kp]], ['Goodwill ' + A(kp - (vw - sch)), 'Nettovermögen ' + A(vw - sch)]) : BOOK([['Nettovermögen', nv]], [['Kasse', kp], ['Sonstige betriebliche Erträge', -gw]], ['Goodwill ' + A(-gw), 'Nettovermögen ' + A(vw - sch)])],
+    sol: T`Nettovermögen = ${A(vw)} − ${A(sch)} + stille Reserven ${A(sr)} + Marke ${A(mk)} = ${A(nv)}. ${gw >= 0 ? `Goodwill = ${A(kp)} − ${A(nv)} = ${A(gw)}` : `Kaufpreis < Nettovermögen → Badwill ${A(-gw)} als Ertrag (nach nochmaliger Prüfung)`}. Roh-Goodwill auf Buchwertbasis wäre ${A(kp - (vw - sch))}.`,
+    steps: [S('Buchwert des Eigenkapitals', 'Vermögenswerte − Schulden', [numE('Buch-EK =', vw - sch)], ''), S('Kaufpreisallokation', '+ stille Reserven + nicht bilanzierte identifizierbare VW', [numE('Nettovermögen (FV) =', nv)], 'z. B. Marken, Kundenbeziehungen'), S('Goodwill', 'Kaufpreis − Nettovermögen', [numE(gw >= 0 ? 'Goodwill =' : 'Badwill (Ertrag) =', Math.abs(gw))], '')]
+  };
+}, { st: true, nv: 2 });
+G3('gw_impairment', 'e-immat', 'Goodwill-Wertminderung in einer CGU', () => {
+  let sa, im, so, gw, fv, nw, eb, tot; do { sa = rA(20, 80, 1) * 1000; im = rA(5, 30, 1) * 1000; so = rA(2, 15, 1) * 1000; gw = rA(2, 20, 1) * 1000; tot = sa + im + so + gw; fv = Math.round(tot * R(70, 98) / 100 / 1000) * 1000; nw = Math.round(tot * R(65, 98) / 100 / 1000) * 1000; eb = Math.max(fv, nw); } while (eb >= tot);
+  const wm = tot - eb, gwab = Math.min(gw, wm), rest = wm - gwab, rs = [sa, im, so].map(x => rest * x / (sa + im + so));
+  return {
+    q: T`Eine CGU umfasst: Sachanlagen ${A(sa)}, immaterielle VW ${A(im)}, sonstige VW ${A(so)}, zugeordneter Goodwill ${A(gw)}. Fair Value abzgl. Verkaufskosten ${A(fv)}, Nutzungswert ${A(nw)}. Ermittle die Wertminderung und verteile sie.`,
+    fields: [numE('Wertminderung gesamt =', wm), numE('davon Goodwill =', gwab), num('davon Sachanlagen =', rs[0], 2, '€')],
+    sol: T`Buchwert ${A(tot)}, erzielbarer Betrag max(${A(fv)}; ${A(nw)}) = ${A(eb)} → ${A(wm)}. Zuerst Goodwill: ${A(gwab)}${rest ? `; Rest ${A(rest)} anteilig: Sachanlagen ${nt(rs[0])}, Immaterielle ${nt(rs[1])}, Sonstige ${nt(rs[2])}` : ''}. Goodwill-Wertminderungen sind nicht umkehrbar.`,
+    steps: [S('Erzielbarer Betrag', 'max(FV − VKK; Nutzungswert)', [numE('erzielbarer Betrag =', eb)], ''), S('Wertminderung', 'Buchwert − erzielbarer Betrag', [numE('Wertminderung gesamt =', wm)], ''), S('Verteilung', 'zuerst Goodwill, dann anteilig', [numE('davon Goodwill =', gwab), num('davon Sachanlagen =', rs[0], 2, '€')], '')]
+  };
+}, { st: true });
+G3('fe_aktiv', 'e-immat', 'Forschung oder Entwicklung?', () => {
+  const f = rA(50, 500, 10) * 1000, e = rA(50, 500, 10) * 1000, ok = Math.random() < 0.6, miss = pick(['die Zustimmung des Vorstands (Absicht zur Fertigstellung) fehlt', 'die Finanzierung ist noch nicht gesichert (Ressourcen)', 'die technische Realisierbarkeit ist nicht nachgewiesen', 'die Kosten des Projekts werden nicht gesondert erfasst']);
+  return {
+    q: T`Ein Unternehmen hat im Jahr ${E(f)} für Grundlagenforschung und ${E(e)} für die anschließende Entwicklung eines neuen Verfahrens ausgegeben. ${ok ? 'Alle sechs Nachweise nach IAS 38 sind erbracht.' : `Alle Nachweise sind erbracht – außer: ${miss}.`} Wie viel ist nach IFRS zu aktivieren, wie viel ist Aufwand?`,
+    fields: [numE('aktivieren =', ok ? e : 0), numE('Aufwand =', ok ? f : f + e)],
+    sol: T`Forschung ist immer Aufwand (${A(f)}). Entwicklung wird ${ok ? 'aktiviert (Pflicht, alle PIRATE-Kriterien erfüllt)' : 'nicht aktiviert, weil ein Nachweis fehlt'}. Nach HGB bestünde für Entwicklungskosten ein Wahlrecht (Ausschüttungssperre).`
+  };
+}, { nv: 5 });
+const IMJA = [['selbst geschaffener Markenname', false], ['im Rahmen einer Übernahme erworbener Markenname', true], ['entgeltlich erworbene Software-Lizenz', true], ['selbst geschaffener Goodwill', false], ['Ausgaben für Grundlagenforschung', false], ['erworbenes Patent', true], ['Ausbildungskosten für Mitarbeitende', false], ['Kosten einer Werbekampagne', false], ['entgeltlich erworbene Spielerwerte eines Fußballvereins', true], ['bei einer Übernahme erworbene Kundenbeziehungen', true], ['selbst aufgebaute Kundenliste', false], ['Entwicklungskosten, die alle sechs IAS-38-Kriterien erfüllen', true]];
+G3('immatja', 'e-immat', 'Ansatzfähig nach IAS 38?', () => {
+  const [s, r] = pick(IMJA);
+  return { q: T`Darf bzw. muss angesetzt werden: <b>${s}</b>?`, fields: [mc('', r ? 'ja, Ansatz' : 'nein, Aufwand', [r ? 'nein, Aufwand' : 'ja, Ansatz'])], sol: 'Ansatzverbote: selbst geschaffener Goodwill, Forschung, selbst geschaffene Marken/Kundenlisten, Werbung, Ausbildung. Erworbenes (auch bei Übernahmen) ist ansetzbar.' };
+}, { mc: true, nv: IMJA.length });
+MCQ3('immatmc', 'e-immat', 'Verständnis: Immaterielle & Goodwill', [
+  ['Wofür steht „PIRATE“?', 'die sechs Nachweise für die Aktivierung von Entwicklungskosten', ['die Ansatzverbote', 'die Fair-Value-Level', 'die Stufen der PPA']],
+  ['Wie wird Goodwill nach IFRS folgebewertet?', 'keine planmäßige Abschreibung, jährlicher Wertminderungstest (impairment only)', ['planmäßig über 10 Jahre', 'gar nicht', 'zum Fair Value']],
+  ['Wie wird Goodwill nach HGB folgebewertet?', 'planmäßige Abschreibung (im Zweifel 10 Jahre)', ['impairment only', 'Neubewertung', 'gar nicht']],
+  ['Was passiert bei einer Wertminderung der CGU zuerst?', 'Der Goodwill wird auf 0 reduziert', ['Die Sachanlagen werden abgeschrieben', 'Die Vorräte werden abgewertet', 'Eine Rückstellung wird gebildet']],
+  ['Darf eine Goodwill-Wertminderung später rückgängig gemacht werden?', 'Nein', ['Ja, bis zu den AK', 'Ja, über das OCI', 'Nur nach HGB']],
+  ['Was ist Badwill?', 'Kaufpreis liegt unter dem neu bewerteten Nettovermögen → Ertrag', ['negativer Goodwill im OCI', 'ein Aufwand', 'eine Rückstellung']],
+  ['Wann darf ein immaterieller VW neu bewertet werden?', 'nur wenn ein aktiver Markt existiert', ['immer', 'nie', 'nur nach HGB']],
+  ['Was gilt nach HGB bei aktivierten selbst geschaffenen immateriellen VG?', 'Ausschüttungssperre zum Gläubigerschutz', ['Aktivierungspflicht', 'Abschreibungsverbot', 'Steuerfreiheit']],
+  ['Was bedeutet „identifizierbar“ bei immateriellen VW?', 'separierbar oder aus vertraglichen/gesetzlichen Rechten entstanden', ['physisch greifbar', 'im Grundbuch eingetragen', 'monetär']],
+  ['Sind Mitarbeitende (Humankapital) Vermögenswerte?', 'Nein – Personalkosten sind Aufwand', ['Ja', 'Nur Führungskräfte', 'Nur nach IFRS']]
+]);
+
+/* Vorräte */
+G3('hk_auslastung', 'e-vorrat', 'Herstellungskosten & Beschäftigungsgrad', () => {
+  const ek = rA(10, 60, 1), fix = rA(10, 60, 1) * 1000, norm = rA(5, 20, 1) * 1000, ist = Math.round(norm * pick([0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.25]) / 100) * 100, vv = rA(5, 15, 1) * 1000;
+  const verr = ist >= norm ? fix : fix * ist / norm, leer = fix - verr, hk = ek + verr / ist;
+  return {
+    q: T`Einzelkosten ${ek} €/Stück, fixe produktionsbezogene Gemeinkosten ${E(fix)} pro Monat, Verwaltung und Vertrieb je ${E(vv)}. Normalkapazität ${A(norm)} Stück. Im Monat werden <b>${A(ist)} Stück</b> produziert. Wie hoch sind die HK je Stück nach IAS 2, und wie viel Fixkosten gehen sofort in die GuV?`,
+    fields: [num('HK je Stück =', hk, 2, '€'), numE('Leerkosten (GuV) =', leer)],
+    sol: T`${ist < norm ? `Unterauslastung: Fixkosten auf Basis Normalauslastung: ${A(fix)}/${A(norm)} = ${nt(fix / norm)} €/Stück; aktiviert ${A(verr)}, Leerkosten ${A(leer)} → GuV.` : ist > norm ? `Überauslastung: Fixkosten auf die tatsächliche Menge: ${A(fix)}/${A(ist)} = ${nt(fix / ist)} €/Stück.` : 'Normalauslastung: alle Fixkosten verrechnet.'} HK = ${ek} + ${nt(verr / ist)} = <b>${nt(hk)} €</b>. Verwaltung und Vertrieb: Ansatzverbot.`,
+    steps: [S('Auslastung prüfen', 'Ist- vs. Normalmenge', [num('Auslastung =', ist / norm * 100, 1, '%')], ''), S('Fixe Gemeinkosten je Stück', ist < norm ? 'Fixkosten / Normalmenge' : 'Fixkosten / Istmenge', [num('Fix-GK je Stück =', verr / ist, 2, '€')], ''), S('HK & Leerkosten', 'Einzelkosten + Fix-GK je Stück', [num('HK je Stück =', hk, 2, '€'), numE('Leerkosten (GuV) =', leer)], 'Verwaltung/Vertrieb nicht aktivieren')]
+  };
+}, { st: true, nv: 3 });
+G3('verbrauchsfolge', 'e-vorrat', 'FIFO, LIFO, Durchschnitt', () => {
+  const k = R(4, 6), buys = Array.from({ length: k }, () => [rA(2, 20, 1) * 10, rA(15, 35, 1)]), tot = sum(buys.map(b => b[0])), sold = Math.round(tot * R(40, 80) / 100 / 10) * 10, end = tot - sold, cost = sum(buys.map(b => b[0] * b[1]));
+  const take = (arr) => { let n = end, v = 0; for (const [q, p] of arr) { const t = Math.min(q, n); v += t * p; n -= t; if (!n) break; } return v; };
+  const fifo = take(buys.slice().reverse()), lifo = take(buys), avg = cost / tot * end;
+  const mon = ['Januar', 'März', 'April', 'Juni', 'August', 'Oktober'];
+  return {
+    q: T`Anfangsbestand 0. Einkäufe: <table class="tb"><tr><th>Datum</th><th>Stück</th><th>€/Stück</th></tr>${buys.map((b, i) => `<tr><td>${mon[i]}</td><td>${b[0]}</td><td>${b[1]}</td></tr>`).join('')}</table>Verkauft wurden ${A(sold)} Stück. Bewerte den Endbestand nach FIFO, LIFO und gewogenem Durchschnitt.`,
+    fields: [numE('FIFO =', fifo), numE('LIFO =', lifo), num('Durchschnitt =', avg, 2, '€'), mc('Nach IFRS unzulässig:', 'LIFO', ['FIFO', 'Durchschnitt'])],
+    sol: T`Endbestand ${A(end)} Stück. FIFO: jüngste Käufe bleiben → ${A(fifo)}; LIFO: älteste bleiben → ${A(lifo)}; Durchschnitt ${A(cost)}/${A(tot)} = ${nt(cost / tot, 4)} × ${A(end)} = ${nt(avg)}. LIFO ist nach IFRS verboten (HGB erlaubt).`,
+    steps: [S('Endbestand in Stück', 'Summe Einkäufe − Verkauf', [num('Endbestand =', end, 0, 'Stück')], ''), S('FIFO', 'Endbestand aus den letzten Einkäufen', [numE('FIFO =', fifo)], 'von unten nach oben in der Tabelle'), S('LIFO', 'Endbestand aus den ersten Einkäufen', [numE('LIFO =', lifo)], ''), S('Durchschnitt', 'Gesamtkosten / Gesamtmenge × Endbestand', [num('Durchschnitt =', avg, 2, '€'), mc('Nach IFRS unzulässig:', 'LIFO', ['FIFO', 'Durchschnitt'])], '')]
+  };
+}, { st: true, nv: 3 });
+G3('niederstwert', 'e-vorrat', 'Niederstwertprinzip (NRV)', () => {
+  const st = rA(1, 20, 1) * 100, ak = rA(10, 60, 1), vp = rA(5, 80, 1), fk = rA(0, 5, 1), vk = rA(1, 6, 1), nrv = vp - fk - vk, wert = Math.min(ak, nrv) * st, ab = Math.max(0, ak - nrv) * st;
+  return {
+    q: T`Am Stichtag lagern ${A(st)} Stück einer Ware mit AK von ${ak} €/Stück. Erwarteter Verkaufspreis ${vp} €/Stück, noch anfallende Fertigstellungskosten ${fk} €/Stück und Vertriebskosten ${vk} €/Stück. Wie hoch ist der Nettoveräußerungswert je Stück, der Bilanzwert und die Abwertung?${ab > 0 ? bookHint : ''}`,
+    fields: [num('NRV je Stück =', nrv, 2, '€'), numE('Bilanzwert =', wert), numE('Abwertung =', ab)].concat(ab > 0 ? [BOOK([['Wertminderungsaufwand', ab]], [['Vorräte', ab]], ['Umsatzerlöse ' + A(ab), 'Vorräte ' + A(wert)])] : []),
+    sol: T`NRV = ${vp} − ${fk} − ${vk} = ${nrv} €; Bilanzwert = min(AK; NRV) × Menge = ${A(wert)}. ${ab > 0 ? `Abwertung ${A(ab)}: ${bookStr([['Wertminderungsaufwand', ab]], [['Vorräte', ab]])}. Steigt der NRV später, Wertaufholung bis max. AK.` : 'NRV ≥ AK → keine Abwertung, keine Zuschreibung über AK.'}`
+  };
+}, { nv: 2 });
+MCQ3('vorratmc', 'e-vorrat', 'Verständnis: Vorräte', [
+  ['Welcher Standard regelt Vorräte?', 'IAS 2', ['IAS 16', 'IAS 38', 'IFRS 15']],
+  ['Wie werden fixe Produktionsgemeinkosten bei Unterauslastung verrechnet?', 'auf Basis der Normalauslastung; nicht verrechnete Teile sind Aufwand', ['vollständig auf die produzierte Menge', 'gar nicht', 'auf die Verkaufsmenge']],
+  ['Welche Kosten gehören nicht zu den HK von Vorräten nach IAS 2?', 'Vertriebs- und allgemeine Verwaltungskosten', ['Materialeinzelkosten', 'produktionsbezogene Gemeinkosten', 'Fertigungslöhne']],
+  ['Welches Verbrauchsfolgeverfahren ist nach IFRS verboten?', 'LIFO', ['FIFO', 'gewogener Durchschnitt', 'Einzelbewertung']],
+  ['Bei steigenden Preisen führt FIFO zu …', 'einem höheren Endbestand und niedrigeren Umsatzkosten', ['einem niedrigeren Endbestand', 'höheren Umsatzkosten', 'keinem Unterschied']],
+  ['Was ist der Nettoveräußerungswert?', 'geschätzter Verkaufserlös abzgl. Fertigstellungs- und Vertriebskosten', ['Wiederbeschaffungskosten', 'AK minus Abschreibung', 'Börsenkurs']],
+  ['Steigt der Nettoveräußerungswert nach einer Abwertung wieder, …', 'besteht eine Wertaufholungspflicht bis maximal zu den AK/HK', ['darf nicht zugeschrieben werden', 'wird über die AK zugeschrieben', 'wird im OCI erfasst']],
+  ['Was bedeutet „sachliches Matching“ bei Vorräten?', 'Beim Verkauf wird der Buchwert als Umsatzkosten dem Erlös gegenübergestellt', ['Vorräte werden nie Aufwand', 'Vorräte werden sofort Aufwand', 'Umsatz wird bei Kauf erfasst']],
+  ['Welche Verfahren erlaubt das HGB?', 'FIFO, LIFO und Durchschnitt', ['nur FIFO', 'nur Durchschnitt', 'keine Vereinfachung']]
+]);
+
+/* ---------------------------------------------------------------- Ansatz-Training */
+AZ('az_eb_pruef', 'e-ansatz', 'ordnen', () => azOrder('Von der Definition zum Bilanzansatz: Bring die Prüfschritte in die richtige Reihenfolge.', ['Abstrakte Bilanzierbarkeit (Rahmenkonzept)', 'Konkrete Bilanzierbarkeit (Standard, Ansatzverbote)', 'Ausweis in der Bilanz (IAS 1 / IFRS 18)', 'Abgrenzung lang- vs. kurzfristig']));
+AZ('az_eb_wm', 'e-wertm', 'ordnen', () => azOrder('Wertminderungstest nach IAS 36: In welcher Reihenfolge gehst du vor?', ['Prüfen, ob Anzeichen einer Wertminderung vorliegen', 'Fair Value abzüglich Verkaufskosten ermitteln', 'Nutzungswert als Barwert der Cashflows ermitteln', 'Erzielbarer Betrag = höherer der beiden Werte', 'Mit dem Buchwert vergleichen und ggf. Wertminderung buchen', 'Neuen Buchwert über die Restnutzungsdauer abschreiben']));
+AZ('az_eb_geo', 'e-abschr', 'formel', () => {
+  const ak = rA(20, 90, 1) * 1000, rw = Math.round(ak * R(10, 30) / 100 / 1000) * 1000, n = pick([4, 5, 6]);
+  return azMC(T`AK ${E(ak)}, Restwert ${E(rw)}, ${n} Jahre, geometrisch-degressiv. Wie bestimmst du den Satz \(s\)?`, T`\(s = 1 - \sqrt[${n}]{\frac{${A(rw)}}{${A(ak)}}}\)`, [T`\(s = \frac{1}{${n}}\)`, T`\(s = \sqrt[${n}]{\frac{${A(rw)}}{${A(ak)}}}\)`, T`\(s = \frac{${A(ak)} - ${A(rw)}}{${n}\cdot ${A(ak)}}\)`], 'Nach N Jahren soll genau der Restwert übrig bleiben: AK·(1 − s)^N = RW.');
+});
+AZ('az_eb_gw', 'e-immat', 'zuordnen', () => {
+  const kp = rA(30, 90, 1) * 100000, nv = Math.round(kp * R(60, 90) / 100 / 100000) * 100000;
+  return azAssign(T`„Kaufpreis ${E(kp)}, neu bewertetes Nettovermögen (inkl. Marke) ${E(nv)}. Wie hoch ist der Goodwill?“`, T`\text{Goodwill} = \text{Kaufpreis} - \text{Nettovermögen}_{FV}`, [['Kaufpreis', A(kp)], [T`Nettovermögen\(_{FV}\)`, A(nv)]], [A(kp - nv), A(nv - kp / 10)], 'Erst die Kaufpreisallokation, dann der Rest als Goodwill.');
+});
+AZ('az_eb_vorrat', 'e-vorrat', 'formel', () => azMC('Welche Bewertung gilt für Vorräte in der Folgebewertung nach IAS 2?', 'niedrigerer Wert aus AK/HK und Nettoveräußerungswert', ['höherer Wert aus AK/HK und Fair Value', 'Fair Value mit Änderungen im OCI', 'AK/HK abzüglich planmäßiger Abschreibung'], '„lower of cost and net realisable value“ – mit Wertaufholung bis max. AK/HK.'));
+AZ('az_eb_neubew', 'e-wertm', 'formel', () => {
+  const ak = rA(4, 9, 1) * 100000, up = rA(1, 3, 1) * 100000;
+  return azMC(T`Grundstück, AK ${E(ak)}, Fair Value steigt erstmals auf ${E(ak + up)}. Welche Buchung ist richtig?`, `Grundstücke an Ertrag OCI, ${A(up)}`, [`Grundstücke an Ertrag GuV, ${A(up)}`, `Ertrag OCI an Grundstücke, ${A(up)}`, 'keine Buchung (AK sind Obergrenze)'], 'Über die AK → OCI (Neubewertungsrücklage). Nach HGB wäre keine Buchung erlaubt.');
+});
+
+/* ---------------------------------------------------------------- Lexikon */
+LEX_CATS.push({ id: 'ebh', name: 'HGB & IFRS', subj: 'eb' }, { id: 'ebv', name: 'Vermögenswerte', subj: 'eb' });
+EBLEX('ebh', [
+  ['Kaufmann', 'Wer ein Handelsgewerbe mit kaufmännisch eingerichtetem Geschäftsbetrieb betreibt; Formkaufleute kraft Rechtsform (AG, GmbH).'],
+  ['GoB', 'Grundsätze ordnungsmäßiger Buchführung: unbestimmter Rechtsbegriff mit Regeln für Buchführung, Inventar und Abschluss.'],
+  ['Vorsichtsprinzip', 'Verluste schon bei Vorhersehbarkeit erfassen (Imparitätsprinzip), Gewinne erst bei Realisierung (Realisationsprinzip).'],
+  ['Imparitätsprinzip', 'Unrealisierte Verluste werden berücksichtigt, unrealisierte Gewinne nicht.'],
+  ['Realisationsprinzip', 'Gewinne dürfen erst ausgewiesen werden, wenn sie realisiert sind (z. B. durch Lieferung).'],
+  ['Stetigkeitsgrundsatz', 'Ansatz- und Bewertungsmethoden sind beizubehalten.'],
+  ['Bilanzidentität', 'Die Eröffnungsbilanz entspricht der Schlussbilanz des Vorjahres.'],
+  ['Verrechnungsverbot', 'Aktiv- und Passivposten sowie Aufwendungen und Erträge dürfen nicht miteinander saldiert werden.'],
+  ['Gemildertes Niederstwertprinzip', 'Anlagevermögen nach HGB: außerplanmäßige Abschreibung nur bei voraussichtlich dauerhafter Wertminderung.'],
+  ['Strenges Niederstwertprinzip', 'Umlaufvermögen nach HGB: immer niedrigerer Wert aus AK/HK und Markt-/Börsenpreis.'],
+  ['Erfüllungsbetrag', 'Betrag, mit dem Verbindlichkeiten nach HGB angesetzt werden (erwarteter Rückzahlungsbetrag).'],
+  ['Ausschüttungssperre', 'HGB: In Höhe aktivierter selbst geschaffener immaterieller VG dürfen keine Gewinne ausgeschüttet werden.'],
+  ['Größenklassen', 'Kleinst, klein, mittelgroß, groß nach Bilanzsumme, Umsatz, Mitarbeitenden (2 von 3 an zwei Stichtagen).'],
+  ['Rahmenkonzept', 'Konzeptioneller Überbau der IFRS (Zielsetzung, Grundannahmen, Abschlussposten) – selbst kein Standard.'],
+  ['Going Concern', 'Annahme der Unternehmensfortführung – Grundannahme nach HGB und IFRS.'],
+  ['Fair Value', 'Preis, der in einem geordneten Geschäftsvorfall zwischen Marktteilnehmern am Bewertungsstichtag für den Verkauf erzielt bzw. für die Übertragung einer Schuld gezahlt würde (IFRS 13).'],
+  ['Fair-Value-Hierarchie', 'Level 1: notierte Preise identischer Posten; Level 2: andere beobachtbare Inputs; Level 3: nicht beobachtbare Inputs.'],
+  ['Kostenmodell', 'Folgebewertung zu AK/HK abzüglich kumulierter Abschreibungen und Wertminderungen.'],
+  ['Neubewertungsmodell', 'Folgebewertung zum Fair Value; Werterhöhungen über AK im OCI, Minderungen unter AK in der GuV.'],
+  ['Fair Presentation', 'IFRS-Leitprinzip: den tatsächlichen Verhältnissen entsprechende Darstellung.'],
+  ['Herstellungskosten-Untergrenze', 'HGB: nur Pflichtbestandteile (Einzelkosten, Material-/Fertigungsgemeinkosten, fertigungsbedingte Abschreibung).']
+]);
+EBLEX('ebv', [
+  ['Sachanlagen', 'Materielle VW für Herstellung/Lieferung, Vermietung oder Verwaltung, die länger als eine Periode genutzt werden (IAS 16).'],
+  ['Anschaffungskosten', 'Kaufpreis abzgl. Preisnachlässe plus alle direkt zurechenbaren Kosten bis zur Betriebsbereitschaft.'],
+  ['Qualifizierter Vermögenswert', 'VW, dessen Herstellung/Versetzung in den nutzbaren Zustand mehr als ein Jahr dauert – FK-Kosten sind zu aktivieren (IAS 23).'],
+  ['Bruttomethode', 'IAS 20: Sachanlage zu vollen AK, Zuschuss als PRAP, der über die Nutzungsdauer als Ertrag aufgelöst wird.'],
+  ['Nettomethode', 'IAS 20: AK werden um den Zuschuss gekürzt, dadurch geringere Abschreibung.'],
+  ['Komponentenansatz', 'Wesentliche Teile einer Sachanlage mit unterschiedlicher Nutzungsdauer werden separat abgeschrieben.'],
+  ['Abschreibungsvolumen', 'AK/HK minus Restwert – wird über die Nutzungsdauer verteilt.'],
+  ['Lineare Abschreibung', 'Gleich hohe Abschreibung in jeder Periode.', T`d = \frac{AK - RW}{N}`],
+  ['Geometrisch-degressive Abschreibung', 'Konstanter Satz auf den jeweiligen Restbuchwert.', T`s = 1 - \sqrt[N]{\frac{RW}{AK}}`],
+  ['Arithmetisch-degressive Abschreibung', 'Abschreibung sinkt jedes Jahr um den gleichen Betrag (digital).', T`d_t = \frac{N + 1 - t}{N(N+1)/2}(AK - RW)`],
+  ['Leistungsabhängige Abschreibung', 'Abschreibung im Verhältnis der Periodenleistung zur Gesamtleistung.'],
+  ['Erzielbarer Betrag', 'Höherer Wert aus Fair Value abzgl. Verkaufskosten und Nutzungswert (IAS 36).'],
+  ['Nutzungswert', 'Barwert der künftigen Cashflows aus einem VW oder einer CGU.'],
+  ['Wertminderung', 'Abschreibung auf den erzielbaren Betrag, wenn der Buchwert diesen übersteigt (IAS 36).'],
+  ['Zahlungsmittelgenerierende Einheit', 'Kleinste Gruppe von VW, die weitgehend unabhängige Cashflows erzeugt (CGU).'],
+  ['Immaterieller Vermögenswert', 'Identifizierbarer, nicht-monetärer VW ohne physische Substanz (IAS 38).'],
+  ['PIRATE', 'Merkwort für die sechs Nachweise zur Aktivierung von Entwicklungskosten: Probable benefit, Intention, Resources, Ability, Technical feasibility, Expenditure measurable.'],
+  ['Forschung', 'Planmäßige Suche nach neuen Erkenntnissen – stets Aufwand.'],
+  ['Entwicklung', 'Anwendung von Forschungsergebnissen auf einen konkreten Plan vor Serienbeginn – aktivierungspflichtig bei Erfüllung aller Kriterien.'],
+  ['Goodwill', 'Geschäfts- oder Firmenwert: Kaufpreis minus neu bewertetes Nettovermögen; nur derivativ (bei Erwerb) ansetzbar.', T`GW = KP - (VW_{FV} - S_{FV})`],
+  ['Badwill', 'Negativer Unterschiedsbetrag bei einem günstigen Kauf (bargain purchase) – Ertrag.'],
+  ['Kaufpreisallokation', 'Verteilung des Kaufpreises auf alle identifizierbaren VW und Schulden zum Fair Value (PPA).'],
+  ['Impairment only', 'Keine planmäßige Abschreibung, nur Wertminderungstests (z. B. Goodwill nach IFRS).'],
+  ['Vorräte', 'VW zum Verkauf, in Herstellung oder als Roh-, Hilfs- und Betriebsstoffe (IAS 2).'],
+  ['Normalauslastung', 'Basis für die Verrechnung fixer Produktionsgemeinkosten in den HK von Vorräten.'],
+  ['Leerkosten', 'Nicht verrechnete Fixkosten bei Unterauslastung – sofort Aufwand.'],
+  ['Nettoveräußerungswert', 'Erwarteter Verkaufserlös abzgl. Fertigstellungs- und Vertriebskosten (NRV).'],
+  ['Verbrauchsfolgeverfahren', 'Bewertungsvereinfachung für gleichartige Vorräte: FIFO, LIFO, Durchschnitt.']
+]);
+
+"use strict";
+/* ================= Externe Berichterstattung – Kapitel 5 (Finanzinstrumente, EK, Rückstellungen) und Kapitel 6 (Ertragslage) ================= */
+CHAPTERS.push(
+  { id: 15, subj: 'eb', cls: 'eb5', icon: 'money', title: 'Finanzinstrumente, Eigenkapital & Rückstellungen', short: 'Finanzinstr. & Rst.', sub: 'Kapitel 5 · IFRS 9, Effektivzins, ECL, Eigenkapital, IAS 37' },
+  { id: 16, subj: 'eb', cls: 'eb6', icon: 'stat', title: 'Ertragslage & Bilanzanalyse', short: 'Erlöse & Analyse', sub: 'Kapitel 6 · Umsatzerlöse nach IFRS 15, Kennzahlen' }
+);
+
+/* ---------------------------------------------------------------- 5.1 Kategorien */
+EBT('e-fiklass', 15, '5.1', 'Finanzinstrumente: Kategorien & Fair Value', T`
+<h3>Was ist ein Finanzinstrument?</h3>
+<p>Vertrag, der gleichzeitig bei einem Unternehmen zu einem <b>finanziellen Vermögenswert</b> und bei einem anderen zu einer <b>finanziellen Verbindlichkeit</b> oder einem <b>Eigenkapitalinstrument</b> führt (Forderungen, Kredite, Anleihen, Aktien, Derivate).</p>
+<h3>Klassifikation nach IFRS 9</h3>
+<p>Zwei Prüfungen: (1) <b>Geschäftsmodell</b> – Halten, Halten und Verkaufen oder Handeln? (2) <b>Zahlungsstromkriterium</b> – nur Zins und Tilgung (SPPI)?</p>
+<table class="tb"><tr><th>Kategorie</th><th>Wann?</th><th>Folgebewertung</th></tr>
+<tr><td><b>AC</b><br>fortgeführte AK</td><td style="text-align:left">Fremdkapitalinstrument, Geschäftsmodell „Halten“, nur Zins & Tilgung</td><td style="text-align:left">Effektivzinsmethode, Wertminderung nach ECL</td></tr>
+<tr><td><b>FVOCI</b><br>mit Recycling</td><td style="text-align:left">Fremdkapitalinstrument, „Halten und Verkaufen“, nur Zins & Tilgung</td><td style="text-align:left">Fair Value, Änderungen im OCI; beim Abgang Umbuchung in die GuV</td></tr>
+<tr><td><b>FVOCI</b><br>ohne Recycling</td><td style="text-align:left">Eigenkapitalinstrument (Aktie), nicht zu Handelszwecken – <b>unwiderrufliche Option bei Zugang</b></td><td style="text-align:left">Fair Value, Änderungen im OCI, keine spätere Umbuchung; Dividenden in die GuV</td></tr>
+<tr><td><b>FVTPL</b></td><td style="text-align:left">alles andere: Handelsbestand, Derivate, Aktien ohne Option, Fair-Value-Option</td><td style="text-align:left">Fair Value, Änderungen in der GuV</td></tr></table>
+${VL('Folien Finanzinstrumente · Beispiele', T`Kredit an einen Kunden → AC · Staatsanleihe als Liquiditätsreserve → FVOCI · Zinsswap → FVTPL (ggf. Hedge Accounting) · strategische Aktienbeteiligung → FVOCI möglich · Short-Position → FVTPL.`)}
+<h3>Ansatz & Erstbewertung</h3>
+<p>Ansatz, sobald das Unternehmen <b>Vertragspartei</b> wird (auch Derivate mit Zeitwert 0). Erstbewertung zum <b>Fair Value</b>; <b>Transaktionskosten</b> bei AC und FVOCI als Anschaffungsnebenkosten, bei FVTPL sofort Aufwand. Ausbuchung, wenn die Rechte auslaufen oder im Wesentlichen alle Chancen und Risiken übertragen werden.</p>
+${VL('Folien Finanzinstrumente · Neubewertung FVTPL', T`Kauf zu 100. Steigt der FV auf 150 → Ertrag GuV 50; fällt er danach auf 75 → Aufwand GuV 75. Bei FVOCI würden dieselben Beträge im OCI erfasst.`)}
+<h3>Finanzielle Verbindlichkeiten</h3>
+<p>Grundsätzlich zu fortgeführten AK (Effektivzinsmethode); zum FV, wenn zu Handelszwecken oder per Fair-Value-Option. <b>HGB:</b> Verbindlichkeiten zum Erfüllungsbetrag, Wertpapiere höchstens zu AK (Niederstwertprinzip).</p>`);
+
+EBT('e-effzins', 15, '5.2', 'Effektivzinsmethode', T`
+<h3>Idee</h3>
+<p>Der <b>Effektivzins</b> \(r\) ist der Zinssatz, mit dem die künftigen Zahlungen exakt auf den Auszahlungs- bzw. Ausgabebetrag abgezinst werden (interner Zinsfuß). Zinsaufwand bzw. -ertrag einer Periode \(=\) Buchwert zu Periodenbeginn \(\times r\); die Differenz zur Kuponzahlung verändert den Buchwert.</p>
+\[\text{Ausgabebetrag} = \sum_{t=1}^{n}\frac{\text{Kupon}}{(1+r)^t} + \frac{\text{Nominal}}{(1+r)^n}\]
+<table class="tb"><tr><th>Jahr</th><th>BW Anfang</th><th>Zins (× r)</th><th>Kupon</th><th>BW Ende</th></tr><tr><td>t</td><td>\(BW_{t-1}\)</td><td>\(BW_{t-1}\cdot r\)</td><td>Nominal × Kupon</td><td>\(BW_{t-1} + \text{Zins} - \text{Kupon}\)</td></tr></table>
+<ul><li><b>Agio</b> (Ausgabe über Nominal): Zinsaufwand &lt; Kupon, Buchwert sinkt bis zum Nominal.</li><li><b>Disagio</b> (Ausgabe unter Nominal): Zinsaufwand &gt; Kupon, Buchwert steigt bis zum Nominal.</li></ul>
+${VL('Folien Finanzinstrumente · Beispiel 1 (Agio)', T`Nominal 10.000, Kupon 6 %, 3 Jahre, Marktzins 5 % → Ausgabebetrag 10.272. Jahr 1: Zinsaufwand 10.272 × 5 % = 514, Kupon 600 → <i>Zinsaufwand 514, Anleihe 86 an Zinsverbindlichkeit 600</i>. Zinsaufwand danach 509 und 505.`)}
+${VL('Folien Finanzinstrumente · Beispiel 2 (Disagio)', T`Nominal 10.000, Kupon 5 %, 3 Jahre, Marktzins 6 % → 9.733. Jahr 1: <i>Zinsaufwand 584 an Zinsverbindlichkeit 500, Anleihe 84</i>; danach 589 und 594.`)}
+${VL('Folien 10.3.1 · Anleihe mit Disagio', T`Ausgabe zu 852.660 (Nominal 1 Mio., Kupon 3 %, 3 Jahre) → Effektivzins 8,80 % (auf der Folie steht 8,88 %). Jahr 1: Zinsaufwand 75.035 = Kasse 30.000 + Anleihe 45.035. <b>HGB:</b> Verbindlichkeit zum Erfüllungsbetrag 1 Mio.; Disagio 147.340 wahlweise als ARAP aktivieren und verteilen (<i>Zinsaufwand an ARAP 49.113</i> p. a.) oder sofort Aufwand.`)}
+${VL('Webinar · Darlehen mit Gebühren', T`FSB AG erhält netto 975.000; Zahlungen 50.000, 50.000, 70.000, 1.070.000 → Effektivzins 6,668 %, Zinsaufwand Jahr 1 = 975.000 × 6,668 % = 65.014.`)}
+<p>Gleiches gilt aus Sicht des <b>Kreditgebers</b>: Ein Kredit über 100.000 zu 4 %, ausgezahlt zu 90 % (3 Jahre) → Effektivzins 6,38 %, Zinsertrag Jahr 1 = 5.745, Forderung steigt auf 90.745.</p>`);
+
+EBT('e-ecl', 15, '5.3', 'Wertminderung: Expected Credit Loss', T`
+<h3>Erwartete Kreditverluste (IFRS 9)</h3>
+<p>Statt erst bei eingetretenem Verlust (IAS 39: incurred loss) wird schon bei Zugang eine <b>Risikovorsorge</b> für erwartete Verluste gebildet.</p>
+<table class="tb"><tr><th>Stufe</th><th>Situation</th><th>Risikovorsorge</th><th>Zinsertrag auf</th></tr>
+<tr><td>1</td><td style="text-align:left">bei Zugang / keine signifikante Verschlechterung</td><td>12-Monats-ECL</td><td>Bruttobuchwert</td></tr>
+<tr><td>2</td><td style="text-align:left">signifikante Erhöhung des Kreditrisikos (widerlegbar: &gt; <b>30 Tage</b> überfällig)</td><td>Lifetime-ECL</td><td>Bruttobuchwert</td></tr>
+<tr><td>3</td><td style="text-align:left">objektiver Hinweis auf Wertminderung / Ausfall (widerlegbar: &gt; <b>90 Tage</b> überfällig)</td><td>Lifetime-ECL</td><td>Nettobuchwert</td></tr></table>
+<p><b>Vereinfachter Ansatz</b> für Forderungen LuL (ohne wesentliche Finanzierungskomponente): immer Lifetime-ECL, praktisch über eine <b>Wertberichtigungstabelle</b> nach Überfälligkeit. <b>POCI:</b> bereits bei Erwerb wertgemindert – Lifetime-ECL im Effektivzins.</p>
+${VL('Folien Finanzinstrumente · Wertberichtigungstabelle', T`nicht überfällig 1.100.000 × 0,5 % = 5.500 · bis 30 Tage 425.000 × 2,5 % = 10.625 · über 90 Tage 360.000 × 15 % = 54.000 → Soll-Wertberichtigung 70.125; bisher 10.000 → <i>Wertberichtigungsaufwand an Wertberichtigungsposten 60.125</i>.`)}
+<p><b>HGB:</b> Einzelwertberichtigung zweifelhafter Forderungen und Pauschalwertberichtigung für das allgemeine Ausfallrisiko; Bewertung zum niedrigeren beizulegenden Wert.</p>`);
+
+EBT('e-ek', 15, '5.4', 'Eigenkapital', T`
+<h3>Abgrenzung Eigen- vs. Fremdkapital (IAS 32)</h3>
+<p>Eigenkapital ist der Residualanspruch. Entscheidend: Besteht eine <b>vertragliche Verpflichtung</b>, Zahlungsmittel zu liefern? Dann Fremdkapital (z. B. kündbare Anteile, rückzahlbare Vorzugsaktien mit Pflichtdividende).</p>
+<h3>Bestandteile (Bilanz einer AG)</h3>
+<ul><li><b>Gezeichnetes Kapital</b>: Anzahl Aktien × Nennwert</li><li><b>Kapitalrücklage</b>: Aufgeld (Agio) bei der Ausgabe</li><li><b>Gewinnrücklagen</b>: thesaurierte Gewinne</li><li><b>Kumuliertes OCI</b> (IFRS): Neubewertungsrücklage, FVOCI-Rücklage …</li><li>Bilanzgewinn/-verlust; eigene Anteile werden offen vom EK abgesetzt</li></ul>
+${VL('Folien 10.3.1 · Kapitalerhöhung', T`200.000 Aktien, Nennwert 50 €, Ausgabe zu 60 € → <i>Bank 12 Mio. an Gezeichnetes Kapital 10 Mio., Kapitalrücklage 2 Mio.</i>`)}
+${VL('Folien 10.3.1 · Gewinnverwendung', T`Jahresüberschuss 5 Mio., davon 3 Mio. in die Gewinnrücklagen, 2 Mio. Dividende: <i>Jahresüberschuss 5 an Gewinnrücklagen 3, Kurzfristige Verbindlichkeiten 2</i>; bei Auszahlung <i>Kurzfristige Verbindlichkeiten an Bank 2</i>.`)}
+<p>Die <b>Eigenkapitalveränderungsrechnung</b> zeigt Gesamtergebnis, Transaktionen mit Eigentümern (Kapitalerhöhung, Dividende) und Umbuchungen je EK-Komponente.</p>`);
+
+EBT('e-rst', 15, '5.5', 'Rückstellungen (IAS 37)', T`
+<h3>Ansatzkriterien</h3>
+<ol><li><b>gegenwärtige Verpflichtung</b> (rechtlich oder faktisch) aus einem <b>vergangenen Ereignis</b></li><li>Abfluss von Ressourcen <b>wahrscheinlich</b> (mehr als 50 %)</li><li><b>verlässliche Schätzung</b> möglich</li></ol>
+<table class="tb"><tr><th>Wahrscheinlichkeit</th><th>Folge</th></tr><tr><td>&gt; 50 %</td><td>Rückstellung</td></tr><tr><td>möglich, nicht wahrscheinlich</td><td>Eventualverbindlichkeit → nur Anhang</td></tr><tr><td>äußerst gering</td><td>keine Angabe</td></tr></table>
+<p><b>Aufwandsrückstellungen</b> (ohne Außenverpflichtung, z. B. künftige Instandhaltung) sind nach IFRS <b>verboten</b>; ebenso Rückstellungen für künftige operative Verluste. <b>Drohverlustrückstellung</b> für belastende Verträge: Pflicht. Restrukturierung nur bei formalem Plan und geweckter Erwartung.</p>
+<h3>Bewertung</h3>
+<p>Bestmögliche Schätzung (Erwartungswert bei vielen Fällen, wahrscheinlichster Wert bei Einzelfällen); bei wesentlichem Zinseffekt zum <b>Barwert</b>. Die jährliche <b>Aufzinsung</b> ist Finanzaufwand: <i>Zinsaufwand an Rückstellung</i>. Schätzungsänderungen sind operativer Aufwand.</p>
+\[\text{Rückstellung}_0 = \frac{\text{Zahlung}}{(1+r)^n},\quad \text{Aufzinsung}_t = \text{Rückstellung}_{t-1}\cdot r\]
+${VL('Folien 10.3.1 · Klage', T`Erwartete Zahlung 1 Mio. in 3 Jahren, 7 % → \(\frac{1.000.000}{1{,}07^3} = 816.298\): <i>Aufwand an Rückstellung</i>. Ein Jahr später \(\frac{1.000.000}{1{,}07^2} = 873.439\) → <i>Zinsaufwand an Rückstellung 57.141</i>.`)}
+${VL('Folien 10.3.1 · Schätzungsänderung', T`1 Mio. fällig in 10 Jahren, 3 % → 744.094. Im Folgejahr neue Schätzung 1,1 Mio. → 1.100.000/1,03⁹ = 843.058. Erhöhung 98.964 = Aufzinsung 22.323 (Finanzaufwand) + 76.642 (sonstiger betrieblicher Aufwand).`)}
+${VL('Webinar · Entsorgungsverpflichtung', T`Lagerhalle 250.000, Rückbau in 10 Jahren 1 Mio., 7 % → Barwert 508.349: <i>Lagerhalle an Rückstellung 508.349</i>. Jahresende: Aufzinsung 35.584 (<i>Zinsaufwand an Rückstellung</i>), Abschreibung (250.000 + 508.349)/10 = 75.835.`)}
+<p><b>HGB:</b> Rückstellungen für ungewisse Verbindlichkeiten und drohende Verluste (Pflicht), einige Aufwandsrückstellungen (unterlassene Instandhaltung innerhalb von 3 Monaten); Erfüllungsbetrag inkl. künftiger Preissteigerungen, Abzinsung bei Laufzeit &gt; 1 Jahr mit dem Durchschnittszins der Bundesbank.</p>`);
+
+/* ---------------------------------------------------------------- Kapitel 6 */
+EBT('e-ifrs15', 16, '6.1', 'Umsatzerlöse nach IFRS 15', T`
+<h3>Fünf-Schritte-Modell</h3>
+<ol><li><b>Vertrag</b> mit dem Kunden identifizieren (genehmigt, Rechte und Zahlungsbedingungen bestimmbar, wirtschaftliche Substanz, Zahlung wahrscheinlich)</li><li><b>Leistungsverpflichtungen</b> identifizieren (eigenständig abgrenzbare Güter/Leistungen)</li><li><b>Transaktionspreis</b> bestimmen (variable Bestandteile, Rabatte, Finanzierungskomponente, Rückgaberechte)</li><li>Transaktionspreis auf die Leistungsverpflichtungen <b>aufteilen</b> (nach relativen Einzelveräußerungspreisen)</li><li>Erlös erfassen, wenn bzw. sobald die Verpflichtung <b>erfüllt</b> ist – <b>zeitpunktbezogen</b> (Kontrollübergang) oder <b>zeitraumbezogen</b> (nach Leistungsfortschritt)</li></ol>
+<div class="box">Aufteilung nach Einzelveräußerungspreisen (EVP): \[\text{Erlös}_i = TP\cdot\frac{EVP_i}{\sum EVP}\]Erhaltene Zahlung vor Leistung → <b>Vertragsverbindlichkeit</b>; Leistung vor Zahlungsanspruch → Vertragsvermögenswert.</div>
+${VL('Folien 10.3.2 · Mengenrabatt', T`Listenpreis 29,50 €, Rabatt 1,50 € ab 1.000 Päckchen, Kauf 10.000 → 10.000 × 28 = 280.000: <i>Kasse an Umsatzerlöse 280.000</i>.`)}
+${VL('Folien 10.3.2 · Rückgaberecht', T`Listenpreis 20.000, Zahlung erst nach 12 Monaten, Finanzierungszins 7 % → Umsatz 20.000/1,07 = 18.692. Mitschrift: <i>Forderungen LuL 20.000 an Umsatzerlöse 18.692, PRAP 1.308</i> (die 1.308 werden im Folgejahr Zinsertrag).`)}
+${VL('Folien 10.3.2 · Leistungsfortschritt Schiff', T`Preis 10 Mio., Gesamtkosten 7 Mio. (bis Ende X3: 3,7 Mio.), Arbeitskosten 4,5 Mio. (bis Ende X3: 3,0 Mio.), Bauzeit 2 Jahre. Kostenbasiert 3,7/7 = 52,86 % → 5.285.714 · arbeitskostenbasiert 3/4,5 = 66,67 % → 6.666.667 · zeitbasiert 50 % → 5.000.000.`)}
+${VL('Folien 10.3.2 · Mehrkomponentenvertrag', T`Zahlung 35.000 für Gerät (EVP 5.000), Updates 1 Jahr (12.000), Callcenter 1 Jahr (23.000); Summe EVP 40.000 → 4.375 / 10.500 / 20.125. Ende 20X2 nur das Gerät geliefert: <i>Kasse 35.000 an Umsatzerlöse 4.375, Vertragsverbindlichkeit 30.625</i>.`)}
+${VL('Folien 10.3.2 · Meilengutschriften', T`Flug 400 € → 400 Meilen à 0,10 € = 40 € Wert. Aufteilung 400 × 400/440 = 363,64 (Flug) und 36,36 (Meilen). 5.7.: <i>Kasse 400 an Umsatzerlöse 363,64, Vertragsverbindlichkeit 36,36</i>. 2.3.: Flug 350, Zahlung 310: <i>Kasse 310, Vertragsverbindlichkeit 36,36 an Umsatzerlöse 346,36</i>.`)}
+<h3>Zeitraum oder Zeitpunkt?</h3>
+<p>Zeitraumbezogen, wenn (a) der Kunde die Leistung gleichzeitig erhält und verbraucht (Wartung, Reinigung), (b) ein Vermögenswert des Kunden erstellt/verbessert wird (Bau auf Kundengrundstück) oder (c) kein alternativer Nutzen besteht und ein Zahlungsanspruch für die bisherige Leistung existiert. Sonst zeitpunktbezogen (Kontrollübergang: Eigentum, Besitz, Risiken, Abnahme, Zahlungsverpflichtung).</p>
+<p><b>HGB:</b> Realisationsprinzip – Umsatz erst bei Lieferung/Gefahrübergang; Langfristfertigung grundsätzlich nach Fertigstellung (Completed Contract).</p>`);
+
+EBT('e-analyse', 16, '6.2', 'Bilanzanalyse (nicht klausurrelevant)', T`
+<div class="box tip">Laut Vorlesung <b>nicht klausurrelevant</b> – zum Verständnis.</div>
+<h3>Fundamentalanalyse</h3>
+<p>Untersucht Ursachen von Kursbewegungen anhand von Abschlussinformationen (im Gegensatz zur technischen Analyse von Kursen und Volumen). Basis: analytische Bilanz (operatives Vermögen netto = investiertes Kapital = Nettofinanzschulden + EK) und GuV bis EBIT/NOPAT.</p>
+<table class="tb"><tr><th>Kennzahl</th><th>Formel</th></tr>
+<tr><td>Umsatzrendite</td><td>\(\frac{\text{Ergebnis}}{\text{Umsatz}}\)</td></tr><tr><td>Kapitalumschlag</td><td>\(\frac{\text{Umsatz}}{\text{Gesamtkapital}}\)</td></tr><tr><td>ROA (DuPont)</td><td>Umsatzrendite × Kapitalumschlag</td></tr><tr><td>ROE</td><td>\(\frac{\text{Jahresüberschuss}}{\text{Eigenkapital}}\)</td></tr>
+<tr><td>DIO</td><td>\(\frac{\text{Vorräte}}{\text{Umsatzkosten}}\cdot 365\)</td></tr><tr><td>DSO</td><td>\(\frac{\text{Forderungen LuL}}{\text{Umsatz}}\cdot 365\)</td></tr><tr><td>DPO</td><td>\(\frac{\text{Verbindlichkeiten LuL}}{\text{Umsatzkosten}}\cdot 365\)</td></tr><tr><td>Cash Conversion Cycle</td><td>DIO + DSO − DPO</td></tr><tr><td>Zinsdeckung</td><td>\(\frac{\text{EBIT}}{\text{Zinsaufwand}}\)</td></tr></table>`);
+
+/* ================================================================ Aufgaben Kapitel 5 */
+const FIK = [['Eine Bank vergibt einen Kredit an einen Kunden und will ihn bis zur Rückzahlung halten.', 'AC'], ['Ein Unternehmen hält Forderungen LuL bis zur Begleichung durch den Kunden.', 'AC'], ['Ein Unternehmen kauft eine Unternehmensanleihe, um bis zur Fälligkeit Zins und Tilgung zu vereinnahmen.', 'AC'],
+  ['Eine Bank hält Staatsanleihen als Liquiditätsreserve – Zinsen vereinnahmen, bei Bedarf verkaufen.', 'FVOCI (mit Recycling)'], ['Ein Versicherer hält Anleihen, um Zinsen zu vereinnahmen und sie zur Steuerung der Liquidität laufend zu verkaufen.', 'FVOCI (mit Recycling)'],
+  ['Strategische Aktienbeteiligung, langfristig gehalten; bei Zugang wurde die OCI-Option ausgeübt.', 'FVOCI (ohne Recycling)'], ['Aktien eines Lieferanten zur Festigung der Geschäftsbeziehung, OCI-Option bei Zugang gewählt.', 'FVOCI (ohne Recycling)'],
+  ['Aktien, die kurzfristig mit Gewinn weiterverkauft werden sollen (Handelsbestand).', 'FVTPL'], ['Ein Zinsswap (Derivat) ohne Hedge Accounting.', 'FVTPL'], ['Eine Short-Position aus einem Leerverkauf.', 'FVTPL'], ['Aktien, für die keine OCI-Option ausgeübt wurde.', 'FVTPL'], ['Eine Wandelanleihe, deren Zahlungen nicht nur aus Zins und Tilgung bestehen.', 'FVTPL']];
+const FIKS = ['AC', 'FVOCI (mit Recycling)', 'FVOCI (ohne Recycling)', 'FVTPL'];
+G3('fiklass', 'e-fiklass', 'Kategorie nach IFRS 9', () => {
+  const [s, r] = pick(FIK);
+  return { q: T`${s} In welche Kategorie nach IFRS 9 fällt der finanzielle Vermögenswert?`, fields: [mc('', r, FIKS.filter(x => x !== r))], sol: 'Prüfung: Geschäftsmodell (Halten / Halten und Verkaufen / Handeln) und Zahlungsstromkriterium (nur Zins & Tilgung). Eigenkapitalinstrumente: FVTPL, außer unwiderrufliche FVOCI-Option.' };
+}, { mc: true, nv: FIK.length });
+G3('fv_bewegung', 'e-fiklass', 'Fair-Value-Änderung buchen', () => {
+  const n = rA(1, 20, 1) * 100, p0 = rA(20, 80, 1), p1 = p0 + pick([-1, 1]) * rA(2, 15, 1), cat = pick(['FVTPL', 'FVOCI']), d = (p1 - p0) * n, acc = cat === 'FVTPL' ? (d > 0 ? 'Ertrag GuV' : 'Aufwand GuV') : (d > 0 ? 'Ertrag OCI' : 'Aufwand OCI');
+  const s = d > 0 ? [['Wertpapiere', d]] : [[acc, -d]], h = d > 0 ? [[acc, d]] : [['Wertpapiere', -d]], alt = cat === 'FVTPL' ? acc.replace('GuV', 'OCI') : acc.replace('OCI', 'GuV');
+  return {
+    q: T`Ein Unternehmen kauft ${A(n)} Aktien zu ${p0} € und klassifiziert sie als <b>${cat}</b>${cat === 'FVOCI' ? ' (Option bei Zugang ausgeübt)' : ''}. Am Stichtag notieren sie bei ${p1} €. Wie hoch ist die Wertänderung, und wie wird gebucht?${bookHint}`,
+    fields: [numE('Wertänderung (± ) =', d), BOOK(s, h, [ent([alt, Math.abs(d)])])],
+    sol: T`(${p1} − ${p0}) × ${A(n)} = ${A(d)}. ${cat}: Änderung ${cat === 'FVTPL' ? 'in der GuV' : 'im OCI (ohne späteres Recycling)'}: ${bookStr(s, h)}.`
+  };
+}, { nv: 3 });
+MCQ3('fimc', 'e-fiklass', 'Verständnis: Finanzinstrumente', [
+  ['Wann wird ein Finanzinstrument angesetzt?', 'sobald das Unternehmen Vertragspartei wird', ['erst bei Zahlung', 'erst bei Fälligkeit', 'nur wenn es börsennotiert ist']],
+  ['Wie werden Transaktionskosten bei FVTPL behandelt?', 'sofort als Aufwand', ['als Anschaffungsnebenkosten', 'im OCI', 'über die Laufzeit verteilt']],
+  ['Wie werden Transaktionskosten bei AC behandelt?', 'als Anschaffungsnebenkosten (über den Effektivzins verteilt)', ['sofort als Aufwand', 'im OCI', 'gar nicht']],
+  ['Was bedeutet „Recycling“ bei FVOCI-Fremdkapitalinstrumenten?', 'Beim Abgang werden die im OCI kumulierten Beträge in die GuV umgebucht', ['Das Instrument wird neu ausgegeben', 'Die Zinsen werden im OCI erfasst', 'Der Fair Value wird nicht mehr ermittelt']],
+  ['Was ist die Folgebewertung in der Kategorie AC?', 'fortgeführte Anschaffungskosten nach der Effektivzinsmethode', ['Fair Value über die GuV', 'Fair Value über das OCI', 'Nennwert']],
+  ['Welche zwei Kriterien bestimmen die Klassifikation von Fremdkapitalinstrumenten?', 'Geschäftsmodell und Zahlungsstromkriterium (nur Zins & Tilgung)', ['Laufzeit und Währung', 'Bonität und Rating', 'Börsennotierung und Volumen']],
+  ['Ist die FVOCI-Option für Aktien widerrufbar?', 'Nein, sie ist bei Zugang unwiderruflich zu wählen', ['Ja, jährlich', 'Ja, bei Verkauf', 'Sie gibt es nicht']],
+  ['Wo werden Dividenden aus FVOCI-Aktien erfasst?', 'in der GuV', ['im OCI', 'als Kapitalrücklage', 'gar nicht']],
+  ['Wie werden Derivate grundsätzlich bewertet?', 'zum Fair Value über die GuV (FVTPL)', ['zu AK', 'gar nicht, da schwebend', 'zum Nominalwert']],
+  ['Wann wird ein finanzieller Vermögenswert ausgebucht?', 'wenn die Rechte auslaufen oder im Wesentlichen alle Chancen und Risiken übertragen sind', ['wenn der Kurs fällt', 'am Jahresende', 'nie']],
+  ['Wie werden Wertpapiere nach HGB höchstens bewertet?', 'zu den Anschaffungskosten', ['zum Fair Value', 'zum Nennwert', 'zum Börsenhöchstkurs']]
+]);
+
+/* Effektivzins */
+function effTab(P, N, c, n, r) { const rows = []; let bw = P; for (let t = 1; t <= n; t++) { const z = Math.round(bw * r), k = Math.round(N * c); const e = t === n ? N : bw + z - k; rows.push({ t, bw, z: t === n ? N + k - bw : z, k, e }); bw = e; } return rows; }
+G3('emission', 'e-effzins', 'Anleihe: Ausgabebetrag & Zinsaufwand', () => {
+  let N, c, r, n; do { N = rA(1, 20, 1) * 10000; c = pick([3, 4, 5, 6, 7]) / 100; r = pick([3, 4, 5, 6, 7, 8]) / 100; n = pick([3, 4, 5]); } while (c === r);
+  const P = Math.round(pv(Array(n - 1).fill(N * c).concat([N * (1 + c)]), r)), z1 = Math.round(P * r), k = Math.round(N * c), d = z1 - k;
+  const s = d < 0 ? [['Zinsaufwand', z1], ['Anleihe', -d]] : [['Zinsaufwand', z1]], h = d < 0 ? [['Zinsverbindlichkeit', k]] : [['Zinsverbindlichkeit', k], ['Anleihe', d]];
+  return {
+    q: T`Ein Unternehmen emittiert am 1.1. eine Anleihe: Nominal ${E(N)}, Kupon \(${ptc(c, 0)}\) (jährlich nachschüssig), Laufzeit ${n} Jahre. Der Marktzins für vergleichbare Anleihen beträgt \(${ptc(r, 0)}\). Wie hoch ist der Ausgabebetrag, der Zinsaufwand im 1. Jahr (Effektivzinsmethode), und wie lautet die Buchung am 31.12.?${bookHint}`,
+    fields: [num('Ausgabebetrag =', P, 0, '€'), num('Zinsaufwand Jahr 1 =', z1, 0, '€'), BOOK(s, h, [ent(['Anleihe', Math.abs(d)]), ent(['Bank', k])].filter(x => !s.concat(h).some(e => ent(e) === x)))],
+    sol: T`Ausgabebetrag = Barwert mit dem Marktzins = ${A(P)} (${P > N ? 'Agio' : 'Disagio'}). Zinsaufwand = ${A(P)} × \(${ptc(r, 0)}\) = ${A(z1)}; Kupon ${A(k)}. Buchwert ${d < 0 ? 'sinkt' : 'steigt'} um ${A(Math.abs(d))}: ${bookStr(s, h)}.`,
+    steps: [S('Ausgabebetrag', T`\sum \frac{\text{Kupon}}{(1+r)^t} + \frac{\text{Nominal}}{(1+r)^n}`, [num('Ausgabebetrag =', P, 0, '€')], 'Mit dem Marktzins abzinsen'), S('Zinsaufwand', 'Buchwert × Effektivzins', [num('Zinsaufwand Jahr 1 =', z1, 0, '€')], `Kupon = ${A(k)}`), S('Buchung', 'Differenz Zinsaufwand − Kupon verändert die Anleihe', [BOOK(s, h, [ent(['Bank', k])])], P > N ? 'Agio: Anleihe nimmt ab (Soll)' : 'Disagio: Anleihe nimmt zu (Haben)')]
+  };
+}, { st: true, nv: 3 });
+G3('efftab', 'e-effzins', 'Effektivzinstabelle fortführen', () => {
+  let N, c, r, n; do { N = rA(1, 10, 1) * 10000; c = pick([3, 4, 5, 6]) / 100; r = pick([4, 5, 6, 7, 8]) / 100; n = 3; } while (c === r);
+  const P = Math.round(pv([N * c, N * c, N * (1 + c)], r)), rows = effTab(P, N, c, n, r), t = R(1, 2), x = rows[t];
+  return {
+    q: T`Anleihe (Sicht Emittent): Ausgabebetrag ${E(P)}, Nominal ${E(N)}, Kupon \(${ptc(c, 0)}\), 3 Jahre, Effektivzins \(${ptc(r, 0)}\). Ergänze die Tabelle für Jahr ${t + 1} (Beträge gerundet auf volle €).<table class="tb"><tr><th>Jahr</th><th>BW Anfang</th><th>Zinsaufwand</th><th>Kupon</th><th>BW Ende</th></tr>${rows.slice(0, t).map(o => `<tr><td>${o.t}</td><td>${A(o.bw)}</td><td>${A(o.z)}</td><td>${A(o.k)}</td><td>${A(o.e)}</td></tr>`).join('')}<tr><td>${t + 1}</td><td>?</td><td>?</td><td>${A(x.k)}</td><td>?</td></tr></table>`,
+    fields: [num(`BW Anfang Jahr ${t + 1} =`, x.bw, 0, '€'), num(`Zinsaufwand Jahr ${t + 1} =`, x.z, 0, '€'), num(`BW Ende Jahr ${t + 1} =`, x.e, 0, '€')],
+    sol: T`BW Anfang = BW Ende Vorjahr = ${A(x.bw)}; Zins ${A(x.bw)} × \(${ptc(r, 0)}\) = ${A(x.z)}${t + 1 === n ? ' (im letzten Jahr so gerundet, dass genau das Nominal erreicht wird)' : ''}; BW Ende = ${A(x.bw)} + ${A(x.z)} − ${A(x.k)} = ${A(x.e)}.`
+  };
+}, { nv: 3 });
+G3('effkredit', 'e-effzins', 'Kredit mit Disagio: Effektivzins', () => {
+  const K = rA(5, 50, 1) * 10000, q = pick([90, 92, 95, 96, 97, 98]), c = pick([3, 4, 5, 6]) / 100, n = pick([3, 4, 5]), sicht = pick(['Kreditgeber', 'Kreditnehmer']);
+  const pay = K * q / 100, cf = Array(n - 1).fill(K * c).concat([K * (1 + c)]), r = solve(x => pv(cf, x) - pay, 0.0001, 0.5), z1 = pay * r, k = K * c, bw1 = pay + z1 - k;
+  const s = sicht === 'Kreditgeber' ? [['Bank', k], ['Forderungen', z1 - k]] : [['Zinsaufwand', z1]], h = sicht === 'Kreditgeber' ? [['Zinsertrag', z1]] : [['Bank', k], ['Darlehensverbindlichkeit', z1 - k]];
+  return {
+    q: T`Ein Darlehen über nominal ${E(K)}, Zins \(${ptc(c, 0)}\) p. a., endfällig nach ${n} Jahren, wird zu ${q} % ausgezahlt. Ermittle aus Sicht des <b>${sicht}s</b> den Effektivzins, den ${sicht === 'Kreditgeber' ? 'Zinsertrag' : 'Zinsaufwand'} im 1. Jahr und den Buchwert am Ende von Jahr 1. Wie wird der Zins im 1. Jahr gebucht (Zahlung per Bank)?${bookHint}`,
+    fields: [num('Effektivzins =', r * 100, 2, '%'), num(sicht === 'Kreditgeber' ? 'Zinsertrag Jahr 1 =' : 'Zinsaufwand Jahr 1 =', z1, 0, '€'), num('Buchwert Ende Jahr 1 =', bw1, 0, '€'), BOOK(s.map(([a, b]) => [a, Math.round(b)]), h.map(([a, b]) => [a, Math.round(b)]), [ent(['Zinsaufwand', Math.round(k)])])],
+    sol: T`Auszahlung ${A(pay)}; \(r\) aus \(${A(pay)} = \sum \frac{${A(k)}}{(1+r)^t} + \frac{${A(K)}}{(1+r)^{${n}}}\) → \(r = ${pt(r)}\). Zins Jahr 1 = ${A(pay)} × \(${pt(r)}\) = ${A(Math.round(z1))}; davon ${A(k)} gezahlt, ${A(Math.round(z1 - k))} erhöhen den Buchwert auf ${A(Math.round(bw1))}.`,
+    steps: [S('Auszahlungsbetrag', 'Nominal × Auszahlungskurs', [numE('Auszahlung =', pay)], ''), S('Effektivzins', 'interner Zinsfuß der Zahlungsreihe', [num('Effektivzins =', r * 100, 2, '%')], 'Mit dem TR: Zinssatz probieren, bis der Barwert = Auszahlung ist'), S('Zins & Buchwert', 'BW × r, BW + Zins − Kupon', [num(sicht === 'Kreditgeber' ? 'Zinsertrag Jahr 1 =' : 'Zinsaufwand Jahr 1 =', z1, 0, '€'), num('Buchwert Ende Jahr 1 =', bw1, 0, '€')], '')]
+  };
+}, { st: true, nv: 2 });
+G3('disagio_hgb', 'e-effzins', 'Disagio nach HGB', () => {
+  const N = rA(1, 20, 1) * 50000, q = pick([92, 94, 95, 96, 98]), n = pick([4, 5, 8, 10]), D = N * (100 - q) / 100, pay = N - D;
+  return {
+    q: T`Ein Unternehmen nimmt ein Bankdarlehen über ${E(N)} (Laufzeit ${n} Jahre) auf; ausgezahlt werden ${q} %. Es nutzt das HGB-Wahlrecht und aktiviert das Disagio. Wie lautet die Buchung bei Aufnahme, und wie viel wird jährlich (linear) aufgelöst?${bookHint}`,
+    fields: [BOOK([['Bank', pay], ['ARAP', D]], [['Bankdarlehen', N]], [ent(['Bankdarlehen', pay]), ent(['Zinsaufwand', D])], 'Aufnahme'), numE('Auflösung p. a. =', D / n), BOOK([['Zinsaufwand', D / n]], [['ARAP', D / n]], [ent(['PRAP', D / n])], 'Jahresende')],
+    sol: T`Verbindlichkeit zum Erfüllungsbetrag ${A(N)}; Disagio ${A(D)} als ARAP: ${bookStr([['Bank', pay], ['ARAP', D]], [['Bankdarlehen', N]])}. Jährlich ${bookStr([['Zinsaufwand', D / n]], [['ARAP', D / n]])}. Alternative: Disagio sofort als Zinsaufwand. Nach IFRS: Verbindlichkeit zu ${A(pay)}, Effektivzinsmethode.`
+  };
+}, { nv: 2 });
+MCQ3('effmc', 'e-effzins', 'Verständnis: Effektivzinsmethode', [
+  ['Was ist der Effektivzins?', 'der Zins, der die künftigen Zahlungen genau auf den Ausgabe-/Auszahlungsbetrag abzinst', ['der Kuponzins', 'der Leitzins der EZB', 'der Durchschnitt aus Kupon und Marktzins']],
+  ['Bei Ausgabe mit Agio ist der Zinsaufwand nach der Effektivzinsmethode …', 'kleiner als die Kuponzahlung', ['größer als die Kuponzahlung', 'gleich der Kuponzahlung', 'null']],
+  ['Bei Ausgabe mit Disagio entwickelt sich der Buchwert der Anleihe …', 'steigend bis zum Nominalwert', ['fallend bis null', 'konstant', 'fallend bis zum Nominalwert']],
+  ['Womit wird der Zinsaufwand einer Periode berechnet?', 'Buchwert zu Periodenbeginn × Effektivzins', ['Nominal × Kupon', 'Ausgabebetrag × Kupon', 'Nominal × Effektivzins']],
+  ['Wie wird eine Verbindlichkeit nach HGB bewertet?', 'zum Erfüllungsbetrag', ['zum Ausgabebetrag', 'zu fortgeführten AK', 'zum Fair Value']],
+  ['Was gilt für ein Disagio nach HGB?', 'Wahlrecht: als ARAP aktivieren und verteilen oder sofort Aufwand', ['Pflicht zur Aktivierung', 'Verbot der Aktivierung', 'Ausweis als PRAP']],
+  ['Ist der Marktzins höher als der Kupon, wird die Anleihe …', 'unter pari (mit Disagio) ausgegeben', ['über pari (mit Agio) ausgegeben', 'zu pari ausgegeben', 'nicht ausgegeben']]
+]);
+
+/* ECL */
+G3('wb_tabelle', 'e-ecl', 'Wertberichtigungstabelle (vereinfachter Ansatz)', () => {
+  const b = [['nicht überfällig', rA(5, 20, 1) * 100000, pick([0.3, 0.5, 1])], ['1–30 Tage überfällig', rA(2, 8, 1) * 50000, pick([2, 2.5, 3])], ['31–90 Tage überfällig', rA(1, 6, 1) * 50000, pick([5, 8, 10])], ['über 90 Tage überfällig', rA(1, 8, 1) * 40000, pick([15, 20, 30])]];
+  const wb = b.map(x => x[1] * x[2] / 100), tot = sum(wb), alt = Math.round(tot * R(10, 140) / 100 / 1000) * 1000, d = tot - alt;
+  const s = d >= 0 ? [['Wertberichtigungsaufwand', d]] : [['Wertberichtigungsposten', -d]], h = d >= 0 ? [['Wertberichtigungsposten', d]] : [['Sonstige betriebliche Erträge', -d]];
+  return {
+    q: T`Forderungen LuL am Stichtag (vereinfachter Ansatz nach IFRS 9):<table class="tb"><tr><th>Laufzeitband</th><th>Forderungen</th><th>Ausfallquote</th></tr>${b.map(x => `<tr><td style="text-align:left">${x[0]}</td><td>${A(x[1])}</td><td>${fmtc(x[2], 1)} %</td></tr>`).join('')}</table>Der Wertberichtigungsposten weist bisher ${E(alt)} aus. Ermittle die erforderliche Wertberichtigung und buche die Anpassung.${bookHint}`,
+    fields: [numE('erforderliche WB =', tot), numE('Anpassung =', Math.abs(d)), BOOK(s, h, [ent(['Forderungen LuL', Math.abs(d)]), ent(['Wertberichtigungsaufwand', tot])])],
+    sol: T`${b.map((x, i) => `${A(x[1])} × ${fmtc(x[2], 1)} % = ${A(wb[i])}`).join('; ')} → ${A(tot)}. Bisher ${A(alt)} → ${d >= 0 ? 'Zuführung' : 'Auflösung'} ${A(Math.abs(d))}: ${bookStr(s, h)}.`,
+    steps: [S('WB je Laufzeitband', 'Forderungen × Ausfallquote', b.map((x, i) => numE(x[0] + ' =', wb[i])), ''), S('Summe & Anpassung', 'erforderlich − bisher', [numE('erforderliche WB =', tot), numE('Anpassung =', Math.abs(d))], ''), S('Buchung', d >= 0 ? 'Zuführung' : 'Auflösung', [BOOK(s, h, [ent(['Forderungen LuL', Math.abs(d)])])], '')]
+  };
+}, { st: true, nv: 2 });
+const STG = [['Ein Kredit wird neu ausgereicht; die Bonität des Kunden ist unverändert gut.', 'Stufe 1'], ['Eine Forderung ist seit 10 Tagen überfällig, sonst keine Hinweise.', 'Stufe 1'], ['Das Rating des Schuldners wurde seit Zugang deutlich herabgestuft, Zahlungen laufen noch.', 'Stufe 2'], ['Eine Forderung ist seit 45 Tagen überfällig.', 'Stufe 2'],
+  ['Der Schuldner hat Insolvenz beantragt.', 'Stufe 3'], ['Eine Forderung ist seit 120 Tagen überfällig.', 'Stufe 3'], ['Der Schuldner ist in erheblichen finanziellen Schwierigkeiten und hat Zugeständnisse erhalten.', 'Stufe 3']];
+G3('ecl_stufe', 'e-ecl', 'ECL-Stufe zuordnen', () => {
+  const [s, r] = pick(STG);
+  return { q: T`${s} In welcher Stufe des Wertminderungsmodells (allgemeiner Ansatz) befindet sich der Vermögenswert?`, fields: [mc('', r, ['Stufe 1', 'Stufe 2', 'Stufe 3'].filter(x => x !== r))], sol: 'Stufe 1: 12-Monats-ECL · Stufe 2: signifikante Verschlechterung (widerlegbar > 30 Tage), Lifetime-ECL · Stufe 3: Ausfall/objektiver Hinweis (widerlegbar > 90 Tage), Lifetime-ECL, Zins auf Nettobuchwert.' };
+}, { mc: true, nv: STG.length });
+MCQ3('eclmc', 'e-ecl', 'Verständnis: Expected Credit Loss', [
+  ['Was ändert IFRS 9 gegenüber IAS 39 bei der Wertminderung?', 'Risikovorsorge schon für erwartete Verluste (expected loss), nicht erst für eingetretene', ['keine Wertminderung mehr', 'nur noch Einzelwertberichtigung', 'Wertminderung nur im OCI']],
+  ['Welche Risikovorsorge gilt in Stufe 1?', '12-Monats-ECL', ['Lifetime-ECL', 'keine', 'Vollabschreibung']],
+  ['Worauf wird der Zinsertrag in Stufe 3 berechnet?', 'auf den Nettobuchwert (nach Risikovorsorge)', ['auf den Bruttobuchwert', 'auf das Nominal', 'es gibt keinen Zinsertrag']],
+  ['Für welche Posten darf der vereinfachte Ansatz angewendet werden?', 'Forderungen LuL (ohne wesentliche Finanzierungskomponente)', ['alle Anleihen', 'Aktien', 'Derivate']],
+  ['Was bedeutet POCI?', 'bereits bei Erwerb oder Ausreichung wertgeminderte Vermögenswerte', ['Prüfung ohne Credit Inspection', 'Portfolio of Credit Instruments', 'erwartete Verluste über 12 Monate']],
+  ['Ab wie vielen Tagen Überfälligkeit wird widerlegbar eine signifikante Erhöhung des Kreditrisikos vermutet?', '30 Tage', ['10 Tage', '90 Tage', '180 Tage']],
+  ['Wie wird die Erhöhung des Wertberichtigungspostens gebucht?', 'Wertberichtigungsaufwand an Wertberichtigungsposten', ['Forderungen an Wertberichtigungsposten', 'Wertberichtigungsposten an Ertrag', 'Bank an Wertberichtigungsposten']]
+]);
+
+/* Eigenkapital */
+G3('kapitalerhoehung', 'e-ek', 'Kapitalerhöhung', () => {
+  const n = rA(1, 50, 1) * 10000, nw = pick([1, 5, 10, 50]), ag = nw + rA(1, 40, 1) * (nw >= 10 ? 1 : 0.5), gk = n * nw, kr = n * (ag - nw);
+  return {
+    q: T`Eine AG gibt ${A(n)} neue Aktien mit einem Nennwert von ${E(nw)} zu einem Ausgabekurs von ${E(ag)} je Aktie aus. Der Erlös geht auf dem Bankkonto ein. Buche die Kapitalerhöhung.${bookHint}`,
+    fields: [numE('Gezeichnetes Kapital + =', gk), numE('Kapitalrücklage + =', kr), BOOK([['Bank', gk + kr]], [['Gezeichnetes Kapital', gk], ['Kapitalrücklage', kr]], [ent(['Gewinnrücklagen', kr]), ent(['Gezeichnetes Kapital', gk + kr])])],
+    sol: T`Gezeichnetes Kapital = ${A(n)} × ${A(nw)} = ${A(gk)}; Aufgeld ${A(n)} × ${A(ag - nw)} = ${A(kr)} in die Kapitalrücklage: ${bookStr([['Bank', gk + kr]], [['Gezeichnetes Kapital', gk], ['Kapitalrücklage', kr]])}.`
+  };
+}, { nv: 2 });
+G3('gewinnverwendung', 'e-ek', 'Gewinnverwendung', () => {
+  const ju = rA(2, 40, 1) * 100000, q = pick([30, 40, 50, 60]), gr = ju * q / 100, div = ju - gr, aus = Math.random() < 0.5;
+  const f = aus ? [BOOK([['Kurzfristige Verbindlichkeiten', div]], [['Bank', div]], [ent(['Jahresüberschuss', div]), ent(['Gewinnrücklagen', div])], 'Auszahlung der Dividende')] : [BOOK([['Jahresüberschuss', ju]], [['Gewinnrücklagen', gr], ['Kurzfristige Verbindlichkeiten', div]], [ent(['Kapitalrücklage', gr]), ent(['Bank', div])], 'Gewinnverwendungsbeschluss')];
+  return {
+    q: T`Eine AG erzielt einen Jahresüberschuss von ${E(ju)}. Die Hauptversammlung beschließt, ${q} % in die Gewinnrücklagen einzustellen und den Rest als Dividende auszuschütten. ${aus ? 'Wie wird die spätere <b>Auszahlung</b> der Dividende gebucht?' : 'Wie wird der <b>Beschluss</b> gebucht?'}${bookHint}`,
+    fields: [numE('Dividende =', div)].concat(f),
+    sol: T`Gewinnrücklagen ${A(gr)}, Dividende ${A(div)}. Beschluss: ${bookStr([['Jahresüberschuss', ju]], [['Gewinnrücklagen', gr], ['Kurzfristige Verbindlichkeiten', div]])}. Auszahlung: ${bookStr([['Kurzfristige Verbindlichkeiten', div]], [['Bank', div]])}.`
+  };
+}, { nv: 2 });
+MCQ3('ekmc', 'e-ek', 'Verständnis: Eigenkapital', [
+  ['Was ist nach IAS 32 das entscheidende Kriterium für Fremdkapital?', 'eine vertragliche Verpflichtung zur Lieferung von Zahlungsmitteln', ['die Laufzeit', 'die Höhe der Verzinsung', 'die Börsennotierung']],
+  ['Wohin gehört das Aufgeld bei einer Kapitalerhöhung?', 'in die Kapitalrücklage', ['in die Gewinnrücklagen', 'ins gezeichnete Kapital', 'in die GuV']],
+  ['Wie errechnet sich das gezeichnete Kapital?', 'Anzahl Aktien × Nennwert', ['Anzahl Aktien × Ausgabekurs', 'Börsenwert', 'Eigenkapital minus Rücklagen']],
+  ['Was sind Gewinnrücklagen?', 'aus versteuerten Gewinnen thesaurierte Beträge', ['Aufgelder bei Ausgabe', 'Rückstellungen', 'stille Reserven']],
+  ['Wie werden eigene Anteile nach IFRS gezeigt?', 'offen vom Eigenkapital abgesetzt', ['als Vermögenswert', 'als Finanzanlage zum FV', 'im Anhang']],
+  ['Was zeigt die Eigenkapitalveränderungsrechnung?', 'Gesamtergebnis, Transaktionen mit Eigentümern und Umgliederungen je EK-Bestandteil', ['nur den Jahresüberschuss', 'die Cashflows', 'die Schulden']],
+  ['Ist eine Dividendenzahlung Aufwand?', 'Nein – Transaktion mit Eigentümern (Ergebnisverwendung)', ['Ja', 'Nur nach HGB', 'Nur im OCI']]
+]);
+
+/* Rückstellungen */
+G3('rst_barwert', 'e-rst', 'Rückstellung abzinsen & aufzinsen', () => {
+  const X = rA(1, 50, 1) * 50000, n = pick([2, 3, 4, 5]), r = pick([3, 4, 5, 6, 7]) / 100, pv0 = X / (1 + r) ** n, pv1 = X / (1 + r) ** (n - 1), auf = pv1 - pv0;
+  return {
+    q: T`Wegen eines laufenden Prozesses rechnet ein Unternehmen mit einer Zahlung von ${E(X)} in ${n} Jahren (Ausgang wahrscheinlich, Zinssatz \(${ptc(r, 0)}\)). Wie hoch ist die Rückstellung heute und nach einem Jahr, und wie wird die Aufzinsung gebucht?${bookHint}`,
+    fields: [num('Rückstellung heute =', pv0, 0, '€'), num('Rückstellung nach 1 Jahr =', pv1, 0, '€'), num('Aufzinsung =', auf, 0, '€'), BOOK([['Zinsaufwand', Math.round(auf)]], [['Rückstellungen', Math.round(auf)]], [ent(['Sonstige betriebliche Aufwendungen', Math.round(auf)]), ent(['Bank', Math.round(auf)])])],
+    sol: T`\(\frac{${A(X)}}{${ntc(1 + r, 2)}^{${n}}} = ${A(Math.round(pv0))}\) (Aufwand an Rückstellung); nach einem Jahr \(\frac{${A(X)}}{${ntc(1 + r, 2)}^{${n - 1}}} = ${A(Math.round(pv1))}\); Aufzinsung ${A(Math.round(auf))} = Finanzaufwand.`,
+    steps: [S('Barwert heute', T`\frac{X}{(1+r)^n}`, [num('Rückstellung heute =', pv0, 0, '€')], ''), S('Barwert nach 1 Jahr', T`\frac{X}{(1+r)^{n-1}}`, [num('Rückstellung nach 1 Jahr =', pv1, 0, '€')], ''), S('Aufzinsung buchen', 'Differenz = Zinsaufwand', [num('Aufzinsung =', auf, 0, '€'), BOOK([['Zinsaufwand', Math.round(auf)]], [['Rückstellungen', Math.round(auf)]], [ent(['Sonstige betriebliche Aufwendungen', Math.round(auf)])])], '')]
+  };
+}, { st: true, nv: 3 });
+G3('rst_schaetz', 'e-rst', 'Rückstellung: Schätzungsänderung', () => {
+  const X = rA(5, 30, 1) * 100000, X2 = X + pick([1, -1]) * rA(1, 3, 1) * 50000, n = pick([5, 8, 10]), r = pick([2, 3, 4, 5]) / 100, pv0 = X / (1 + r) ** n, zins = pv0 * r, pv1 = X2 / (1 + r) ** (n - 1), ops = pv1 - pv0 - zins;
+  return {
+    q: T`Für eine Verpflichtung, die in ${n} Jahren mit ${E(X)} erwartet wird, wurde eine Rückstellung zum Barwert (\(${ptc(r, 0)}\)) gebildet. Ein Jahr später wird die Zahlung auf ${E(X2)} geschätzt. Wie hoch sind die neue Rückstellung, der Zinsanteil und der operative Anteil der Veränderung?`,
+    fields: [num('Rückstellung Anfang =', pv0, 0, '€'), num('neue Rückstellung =', pv1, 0, '€'), num('Zinsaufwand =', zins, 0, '€'), num(ops >= 0 ? 'sonstiger betr. Aufwand =' : 'sonstiger betr. Ertrag =', Math.abs(ops), 0, '€')],
+    sol: T`Anfang \(\frac{${A(X)}}{${ntc(1 + r, 2)}^{${n}}} = ${A(Math.round(pv0))}\); neu \(\frac{${A(X2)}}{${ntc(1 + r, 2)}^{${n - 1}}} = ${A(Math.round(pv1))}\). Zins ${A(Math.round(pv0))} × \(${ptc(r, 0)}\) = ${A(Math.round(zins))}; Rest ${A(Math.round(ops))} ist Schätzungsänderung (operativ).`,
+    steps: [S('Ursprünglicher Barwert', '', [num('Rückstellung Anfang =', pv0, 0, '€')], ''), S('Neuer Barwert', 'neue Schätzung, eine Periode weniger', [num('neue Rückstellung =', pv1, 0, '€')], ''), S('Aufteilen', 'Zinsanteil = alter Barwert × r, Rest operativ', [num('Zinsaufwand =', zins, 0, '€'), num(ops >= 0 ? 'sonstiger betr. Aufwand =' : 'sonstiger betr. Ertrag =', Math.abs(ops), 0, '€')], '')]
+  };
+}, { st: true, nv: 2 });
+G3('rst_entsorgung', 'e-rst', 'Entsorgungs-/Rückbauverpflichtung', () => {
+  const ak = rA(10, 80, 1) * 10000, X = rA(2, 20, 1) * 100000, n = pick([5, 8, 10, 15]), r = pick([4, 5, 6, 7]) / 100, pv0 = X / (1 + r) ** n, auf = pv0 * r, ab = (ak + pv0) / n;
+  return {
+    q: T`Ein Unternehmen errichtet eine Lagerhalle für ${E(ak)} auf gepachtetem Grund. Nach ${n} Jahren muss sie zurückgebaut werden; erwartete Kosten ${E(X)} (Zinssatz \(${ptc(r, 0)}\)). Ermittle den Barwert der Rückbauverpflichtung, die Aufzinsung und die Abschreibung im 1. Jahr (linear).${bookHint}`,
+    fields: [num('Barwert Rückstellung =', pv0, 0, '€'), BOOK([['Lagerhalle', Math.round(pv0)]], [['Rückstellungen', Math.round(pv0)]], [ent(['Sonstige betriebliche Aufwendungen', Math.round(pv0)])], 'Zugang'), num('Aufzinsung Jahr 1 =', auf, 0, '€'), num('Abschreibung Jahr 1 =', ab, 0, '€')],
+    sol: T`\(\frac{${A(X)}}{${ntc(1 + r, 2)}^{${n}}} = ${A(Math.round(pv0))}\) erhöht die AK: Lagerhalle an Rückstellung. Aufzinsung ${A(Math.round(pv0))} × \(${ptc(r, 0)}\) = ${A(Math.round(auf))} (Zinsaufwand an Rückstellung). Abschreibung (${A(ak)} + ${A(Math.round(pv0))})/${n} = ${A(Math.round(ab))}.`,
+    steps: [S('Barwert', T`\frac{X}{(1+r)^n}`, [num('Barwert Rückstellung =', pv0, 0, '€')], 'Erhöht die AK der Halle'), S('Zugang buchen', '', [BOOK([['Lagerhalle', Math.round(pv0)]], [['Rückstellungen', Math.round(pv0)]], [ent(['Sonstige betriebliche Aufwendungen', Math.round(pv0)])])], ''), S('Jahresende', 'Aufzinsung und Abschreibung', [num('Aufzinsung Jahr 1 =', auf, 0, '€'), num('Abschreibung Jahr 1 =', ab, 0, '€')], 'Abschreibungsbasis: AK + Barwert')]
+  };
+}, { st: true, nv: 2 });
+G3('rst_erwartung', 'e-rst', 'Garantierückstellung (Erwartungswert)', () => {
+  const st = rA(1, 20, 1) * 1000, p = [pick([70, 75, 80]), 0, 0]; p[1] = pick([15, 20]); p[2] = 100 - p[0] - p[1]; const k = [0, rA(20, 80, 5), rA(100, 400, 10)], ew = st * (p[1] * k[1] + p[2] * k[2]) / 100;
+  return {
+    q: T`Ein Hersteller hat ${A(st)} Geräte mit einjähriger Garantie verkauft. Erfahrungswerte: ${p[0]} % ohne Mangel, ${p[1]} % kleine Mängel (Kosten ${k[1]} € je Gerät), ${p[2]} % große Mängel (Kosten ${k[2]} € je Gerät). Wie hoch ist die Garantierückstellung?${bookHint}`,
+    fields: [numE('Rückstellung =', ew), BOOK([['Sonstige betriebliche Aufwendungen', ew]], [['Rückstellungen', ew]], [ent(['Umsatzerlöse', ew]), ent(['Rückstellungen', st * k[2] / 100])])],
+    sol: T`Viele gleichartige Fälle → Erwartungswert: ${A(st)} × (${p[1]} % × ${k[1]} + ${p[2]} % × ${k[2]}) = ${A(ew)}.`
+  };
+}, { nv: 2 });
+const RJA = [['Ein Unternehmen wird verklagt; die Anwälte halten eine Verurteilung für wahrscheinlich, der Betrag ist schätzbar.', 'Rückstellung'], ['Gesetzliche Pflicht, ein Kraftwerk nach Stilllegung zurückzubauen.', 'Rückstellung'], ['Garantieverpflichtungen aus verkauften Produkten.', 'Rückstellung'], ['Ein langfristiger Liefervertrag ist so ungünstig, dass ein Verlust droht.', 'Rückstellung'],
+  ['Eine Klage ist anhängig; eine Verurteilung ist möglich, aber nicht wahrscheinlich.', 'nur Anhangangabe (Eventualverbindlichkeit)'], ['Bürgschaft für ein Tochterunternehmen, dessen Ausfall unwahrscheinlich, aber nicht ausgeschlossen ist.', 'nur Anhangangabe (Eventualverbindlichkeit)'],
+  ['Für eine im nächsten Jahr geplante Generalüberholung der Maschinen (keine Außenverpflichtung).', 'kein Ansatz (Aufwandsrückstellung verboten)'], ['Für erwartete operative Verluste im nächsten Geschäftsjahr.', 'kein Ansatz (Aufwandsrückstellung verboten)'], ['Der Vorstand überlegt eine Restrukturierung, es gibt aber weder Plan noch Ankündigung.', 'kein Ansatz (Aufwandsrückstellung verboten)']];
+G3('rst_ansatz', 'e-rst', 'Rückstellung ansetzen?', () => {
+  const [s, r] = pick(RJA);
+  return { q: T`${s} Wie ist nach IAS 37 zu verfahren?`, fields: [mc('', r, ['Rückstellung', 'nur Anhangangabe (Eventualverbindlichkeit)', 'kein Ansatz (Aufwandsrückstellung verboten)'].filter(x => x !== r))], sol: 'Rückstellung: gegenwärtige Verpflichtung aus vergangenem Ereignis, Abfluss wahrscheinlich (> 50 %), verlässlich schätzbar. Nur möglich → Anhang. Ohne Außenverpflichtung → kein Ansatz.' };
+}, { mc: true, nv: RJA.length });
+MCQ3('rstmc', 'e-rst', 'Verständnis: Rückstellungen', [
+  ['Was ist eine faktische Verpflichtung?', 'eine durch bisheriges Verhalten geweckte berechtigte Erwartung Dritter', ['eine vertragliche Pflicht', 'eine gesetzliche Pflicht', 'eine Verpflichtung gegenüber sich selbst']],
+  ['Ab welcher Wahrscheinlichkeit ist ein Ressourcenabfluss „wahrscheinlich“?', 'mehr als 50 %', ['mehr als 10 %', 'mehr als 90 %', 'genau 100 %']],
+  ['Wie wird die jährliche Aufzinsung einer Rückstellung erfasst?', 'als Zinsaufwand (Finanzergebnis)', ['als sonstiger betrieblicher Aufwand', 'im OCI', 'gar nicht']],
+  ['Sind Aufwandsrückstellungen nach IFRS erlaubt?', 'Nein', ['Ja', 'Nur für Instandhaltung', 'Nur mit Wahlrecht']],
+  ['Welcher Wert wird bei vielen gleichartigen Fällen (Garantien) angesetzt?', 'der Erwartungswert', ['der wahrscheinlichste Einzelwert', 'der Höchstwert', 'null']],
+  ['Was passiert mit einer Rückbauverpflichtung bei Zugang der Anlage?', 'Der Barwert erhöht die AK der Anlage', ['Sie wird sofort als Aufwand gebucht', 'Sie wird erst bei Rückbau erfasst', 'Sie wird im OCI erfasst']],
+  ['Wann ist eine Restrukturierungsrückstellung zu bilden?', 'bei detailliertem formalem Plan und geweckter Erwartung bei den Betroffenen', ['sobald der Vorstand darüber nachdenkt', 'nie', 'nur nach HGB']],
+  ['Was ist eine Drohverlustrückstellung?', 'Rückstellung für einen belastenden Vertrag, dessen Kosten den Nutzen übersteigen', ['Rückstellung für künftige operative Verluste', 'Rücklage im Eigenkapital', 'Wertberichtigung auf Forderungen']]
+]);
+
+/* ================================================================ Aufgaben Kapitel 6 */
+G3('mehrkomp', 'e-ifrs15', 'Mehrkomponentenvertrag', () => {
+  const evp = [rA(2, 20, 1) * 500, rA(4, 30, 1) * 500, rA(4, 40, 1) * 500], se = sum(evp), tp = Math.round(se * R(75, 95) / 100 / 1000) * 1000, al = evp.map(x => tp * x / se);
+  return {
+    q: T`Ein Unternehmen erhält Ende 20X2 eine Zahlung von ${E(tp)} für ein Paket: (i) Gerät (Einzelverkaufspreis ${E(evp[0])}), (ii) Software-Updates für ein Jahr (${E(evp[1])}), (iii) Hotline für ein Jahr (${E(evp[2])}). Das Gerät wird sofort geliefert, (ii) und (iii) beginnen am 1.1.20X3. Teile den Transaktionspreis auf und buche Ende 20X2.${bookHint}`,
+    fields: [num('Erlös Gerät =', al[0], 2, '€'), num('Erlös Updates =', al[1], 2, '€'), num('Erlös Hotline =', al[2], 2, '€'), BOOK([['Kasse', tp]], [['Umsatzerlöse', rnd(al[0], 2)], ['Vertragsverbindlichkeit', rnd(tp - al[0], 2)]], [ent(['Umsatzerlöse', tp]), ent(['Forderungen LuL', tp])])],
+    sol: T`Summe EVP ${A(se)}; Aufteilung ${A(tp)} × EVP/${A(se)}: ${al.map(x => A(x)).join(' / ')}. Ende 20X2 ist nur (i) erfüllt: ${bookStr([['Kasse', tp]], [['Umsatzerlöse', rnd(al[0], 2)], ['Vertragsverbindlichkeit', rnd(tp - al[0], 2)]])}. (ii) und (iii) werden 20X3 zeitraumbezogen realisiert.`,
+    steps: [S('Summe der Einzelverkaufspreise', '', [numE('Summe EVP =', se)], ''), S('Aufteilen', T`TP\cdot\frac{EVP_i}{\sum EVP}`, [num('Erlös Gerät =', al[0], 2, '€'), num('Erlös Updates =', al[1], 2, '€'), num('Erlös Hotline =', al[2], 2, '€')], ''), S('Buchung Ende 20X2', 'erfüllt → Umsatz, Rest → Vertragsverbindlichkeit', [BOOK([['Kasse', tp]], [['Umsatzerlöse', rnd(al[0], 2)], ['Vertragsverbindlichkeit', rnd(tp - al[0], 2)]], [ent(['Umsatzerlöse', tp])])], '')]
+  };
+}, { st: true, nv: 3 });
+G3('mengenrabatt', 'e-ifrs15', 'Mengenrabatt', () => {
+  const lp = rA(10, 60, 0.5), rb = pick([0.5, 1, 1.5, 2, 2.5]), th = pick([500, 1000, 2000]), m = th * pick([0.5, 2, 5, 10]), rev = m * (m > th ? lp - rb : lp);
+  return {
+    q: T`Ein Hersteller gewährt Großhändlern bei Abnahme von mehr als ${A(th)} Packungen (Listenpreis ${E(lp)}) einen Rabatt von ${E(rb)} je Packung. Ein Großhändler kauft ${A(m)} Packungen und zahlt bar. Wie hoch ist der Umsatz?${bookHint}`,
+    fields: [numE('Umsatzerlöse =', rev), BOOK([['Kasse', rev]], [['Umsatzerlöse', rev]], [ent(['Forderungen LuL', rev]), ent(['Umsatzerlöse', m > th ? m * lp : m * (lp - rb)])])],
+    sol: T`${m > th ? `Schwelle überschritten → ${A(m)} × (${A(lp)} − ${A(rb)})` : `Schwelle nicht überschritten → ${A(m)} × ${A(lp)}`} = ${A(rev)}: Kasse an Umsatzerlöse.`
+  };
+}, { nv: 2 });
+G3('fortschritt', 'e-ifrs15', 'Erlös nach Leistungsfortschritt', () => {
+  const P = rA(5, 30, 1) * 1000000, K = Math.round(P * R(55, 85) / 100 / 100000) * 100000, k1 = Math.round(K * R(25, 70) / 100 / 100000) * 100000, AK = Math.round(K * R(40, 70) / 100 / 100000) * 100000, a1 = Math.round(AK * R(25, 75) / 100 / 100000) * 100000, J = pick([2, 3, 4]);
+  const m = pick(['kosten', 'arbeit', 'zeit']), q = m === 'kosten' ? k1 / K : m === 'arbeit' ? a1 / AK : 1 / J, rev = P * q;
+  const lab = { kosten: 'Gesamtkosten (Cost-to-Cost)', arbeit: 'Arbeitskosten', zeit: 'verstrichene Zeit' }[m];
+  return {
+    q: T`Eine Werft baut ab 1.1.20X3 ein Schiff (Festpreis ${E(P)}, Bauzeit ${J} Jahre). Geschätzte Gesamtkosten ${E(K)}, davon bis 31.12.20X3 angefallen ${E(k1)}. Geschätzte Arbeitskosten ${E(AK)}, davon bis 31.12.20X3 ${E(a1)}. Welcher Umsatz ist 20X3 zu erfassen, wenn der Fortschritt anhand der <b>${lab}</b> gemessen wird?`,
+    fields: [num('Fortschritt =', q * 100, 2, '%'), num('Umsatz 20X3 =', rev, 0, '€')],
+    sol: T`Fortschritt = ${m === 'kosten' ? `${A(k1)}/${A(K)}` : m === 'arbeit' ? `${A(a1)}/${A(AK)}` : `1/${J}`} = \(${pt(q)}\) → ${A(P)} × \(${pt(q)}\) = ${A(Math.round(rev))}. Inputmethode; zeitraumbezogene Realisierung, weil ein Vermögenswert ohne alternativen Nutzen mit Zahlungsanspruch entsteht.`
+  };
+}, { nv: 3 });
+G3('meilen', 'e-ifrs15', 'Kundenbindungsprogramm (Meilen)', () => {
+  const P = rA(15, 80, 1) * 10, w = pick([0.05, 0.1]), mw = P * w, fl = P * P / (P + mw), vv = P - fl, P2 = Math.max(rA(15, 60, 1) * 10, mw + 50), z = P2 - mw, d = pick([1, 2]);
+  const f = d === 1 ? [num('Umsatz Flug 1 =', fl, 2, '€'), num('Vertragsverbindlichkeit =', vv, 2, '€'), BOOK([['Kasse', P]], [['Umsatzerlöse', rnd(fl, 2)], ['Vertragsverbindlichkeit', rnd(vv, 2)]], [ent(['Umsatzerlöse', P - mw]), ent(['Sonstige betriebliche Aufwendungen', mw])])]
+    : [num('Barzahlung =', z, 2, '€'), num('Umsatz Flug 2 =', z + vv, 2, '€'), BOOK([['Kasse', z], ['Vertragsverbindlichkeit', rnd(vv, 2)]], [['Umsatzerlöse', rnd(z + vv, 2)]], [ent(['Umsatzerlöse', P2]), ent(['Vertragsverbindlichkeit', mw])])];
+  return {
+    q: T`Eine Fluggesellschaft gewährt je Euro Flugpreis eine Meile; jede Meile bringt bei einem späteren Flug einen Rabatt von ${fmtc(w, 2)} €. Ein Kunde zahlt bar ${E(P)} für einen Flug und erhält ${A(P)} Meilen (Wert ${E(mw)}). ${d === 1 ? 'Wie wird der Flug am Flugtag gebucht?' : `Im Folgejahr bucht er einen Flug für ${E(P2)}, löst alle Meilen ein und zahlt den Rest bar. Wie wird der zweite Flug gebucht (ohne neue Meilen)?`}${bookHint}`,
+    fields: f,
+    sol: T`Aufteilung nach relativen Einzelveräußerungspreisen: Flug ${A(P)} × ${A(P)}/${A(P + mw)} = ${A(rnd(fl, 2))}, Meilen ${A(rnd(vv, 2))} → Vertragsverbindlichkeit. ${d === 2 ? `Beim Einlösen: Kasse ${A(z)} + Auflösung ${A(rnd(vv, 2))} = Umsatz ${A(rnd(z + vv, 2))}.` : ''} Nicht IFRS-konform wäre, den vollen Preis als Umsatz zu buchen.`
+  };
+}, { nv: 3 });
+G3('finanzkomp', 'e-ifrs15', 'Finanzierungskomponente (späte Zahlung)', () => {
+  const L = rA(5, 50, 1) * 2000, r = pick([5, 6, 7, 8]) / 100, rev = L / (1 + r), d = L - rev;
+  return {
+    q: T`Ein Unternehmen liefert Ende 20X2 eine Anlage (Listenpreis ${E(L)}). Der Kunde zahlt den Listenpreis erst nach 12 Monaten; die späte Zahlung ist mit \(${ptc(r, 0)}\) als Finanzierung im Preis enthalten. Welcher Umsatz ist Ende 20X2 zu erfassen? Buche wie in der Vorlesung (Forderung zum Listenpreis).${bookHint}`,
+    fields: [num('Umsatzerlöse =', rev, 0, '€'), BOOK([['Forderungen LuL', L]], [['Umsatzerlöse', Math.round(rev)], ['PRAP', L - Math.round(rev)]], [ent(['Umsatzerlöse', L]), ent(['Zinsertrag', L - Math.round(rev)])])],
+    sol: T`Umsatz = Barwert ${A(L)}/${ntc(1 + r, 2)} = ${A(Math.round(rev))}; die ${A(L - Math.round(rev))} sind Zinsen und werden im Folgejahr als Zinsertrag realisiert: ${bookStr([['Forderungen LuL', L]], [['Umsatzerlöse', Math.round(rev)], ['PRAP', L - Math.round(rev)]])}. (Nettodarstellung: Forderung ${A(Math.round(rev))} an Umsatzerlöse ${A(Math.round(rev))}.)`
+  };
+});
+const ZR = [['Ein Reinigungsdienst reinigt ein Jahr lang wöchentlich die Büros eines Kunden.', 'zeitraumbezogen'], ['Ein Bauunternehmen errichtet ein Gebäude auf dem Grundstück des Kunden.', 'zeitraumbezogen'], ['Eine Werft baut ein Spezialschiff ohne alternativen Nutzen; der Kunde muss die bisher erbrachte Leistung bezahlen.', 'zeitraumbezogen'], ['Ein Softwarehaus gewährt ein Jahr Zugang zu Updates.', 'zeitraumbezogen'],
+  ['Ein Händler verkauft einen Fernseher im Laden.', 'zeitpunktbezogen'], ['Ein Hersteller liefert Standardmaschinen an einen Großhändler.', 'zeitpunktbezogen'], ['Ein Onlineshop verschickt Bücher an Kunden.', 'zeitpunktbezogen'], ['Ein Autohändler übergibt ein Fahrzeug an den Kunden.', 'zeitpunktbezogen']];
+G3('zeitraum', 'e-ifrs15', 'Zeitraum oder Zeitpunkt?', () => {
+  const [s, r] = pick(ZR);
+  return { q: T`${s} Ist der Umsatz zeitraum- oder zeitpunktbezogen zu realisieren?`, fields: [mc('', r, [r === 'zeitraumbezogen' ? 'zeitpunktbezogen' : 'zeitraumbezogen', 'erst bei Zahlung'])], sol: 'Zeitraumbezogen, wenn der Kunde gleichzeitig erhält und verbraucht, ein Kundenvermögenswert entsteht oder kein alternativer Nutzen plus Zahlungsanspruch besteht – sonst bei Kontrollübergang.' };
+}, { mc: true, nv: ZR.length });
+MCQ3('ifrs15mc', 'e-ifrs15', 'Verständnis: IFRS 15', [
+  ['Was ist der erste Schritt des Fünf-Schritte-Modells?', 'Vertrag mit dem Kunden identifizieren', ['Transaktionspreis bestimmen', 'Erlös erfassen', 'Leistungsverpflichtungen aufteilen']],
+  ['Wonach wird der Transaktionspreis auf Leistungsverpflichtungen aufgeteilt?', 'nach relativen Einzelveräußerungspreisen', ['gleichmäßig', 'nach Kosten', 'nach Wahl des Managements']],
+  ['Was ist eine Vertragsverbindlichkeit?', 'Gegenleistung erhalten, Leistung noch nicht erbracht', ['Leistung erbracht, Zahlung offen', 'eine Rückstellung', 'eine Verbindlichkeit LuL']],
+  ['Wann wird zeitpunktbezogen realisiert?', 'bei Übergang der Verfügungsgewalt (Kontrolle) auf den Kunden', ['bei Vertragsabschluss', 'bei Zahlung', 'am Jahresende']],
+  ['Was ist bei späterer Zahlung mit Zinsanteil zu beachten?', 'Finanzierungskomponente abtrennen – Umsatz zum Barwert', ['voller Preis als Umsatz', 'kein Umsatz bis zur Zahlung', 'Zinsen als Umsatz']],
+  ['Gehören Meilengutschriften sofort zum Umsatz?', 'Nein – eigene Leistungsverpflichtung, Teil des Preises als Vertragsverbindlichkeit', ['Ja, voll', 'Ja, als Aufwand', 'Sie werden ignoriert']],
+  ['Welche Methode misst den Fortschritt über angefallene Kosten?', 'Inputmethode (Cost-to-Cost)', ['Outputmethode', 'Completed Contract', 'Realisationsprinzip']],
+  ['Wie realisiert das HGB Umsätze bei Langfristfertigung grundsätzlich?', 'erst bei Fertigstellung und Abnahme (Completed Contract)', ['nach Leistungsfortschritt', 'bei Vertragsabschluss', 'bei Anzahlung']]
+]);
+AZ('az_eb_ifrs15', 'e-ifrs15', 'ordnen', () => azOrder('Bring die fünf Schritte nach IFRS 15 in die richtige Reihenfolge.', ['Vertrag mit dem Kunden identifizieren', 'Leistungsverpflichtungen identifizieren', 'Transaktionspreis bestimmen', 'Transaktionspreis auf die Leistungsverpflichtungen aufteilen', 'Umsatz bei Erfüllung erfassen']));
+AZ('az_eb_eff', 'e-effzins', 'formel', () => {
+  const P = rA(90, 110, 1) * 100, r = pick([4, 5, 6]) / 100;
+  return azMC(T`Eine Anleihe wurde zu ${E(P)} ausgegeben (Effektivzins \(${ptc(r, 0)}\)). Wie ermittelst du den Zinsaufwand im 1. Jahr?`, T`\(${A(P)}\cdot ${ptc(r, 0)}\) (Buchwert × Effektivzins)`, ['Nominal × Kupon', T`\(${A(P)}\cdot\) Kupon`, 'Nominal × Effektivzins'], 'Effektivzinsmethode: Zins immer auf den Buchwert zu Periodenbeginn.');
+});
+AZ('az_eb_rst', 'e-rst', 'zuordnen', () => {
+  const X = rA(2, 20, 1) * 100000, n = pick([3, 5, 10]), r = pick([3, 5, 7]);
+  return azAssign(T`„Erwartete Zahlung ${E(X)} in ${n} Jahren, Zinssatz ${r} %. Wie hoch ist die Rückstellung?“`, T`RSt = \frac{X}{(1+r)^n}`, [['X', A(X)], ['r', fmtc(r / 100, 2)], ['n', String(n)]], [String(n + 1), fmtc(r / 1000, 3)], 'Barwert der erwarteten Zahlung.');
+});
+
+/* Bilanzanalyse (nicht klausurrelevant) */
+G3('dupont', 'e-analyse', 'ROA nach DuPont', () => {
+  const U = rA(50, 500, 10) * 1e6, G_ = Math.round(U * R(2, 15) / 100 / 1e6) * 1e6, K = Math.round(U * R(40, 150) / 100 / 1e6) * 1e6;
+  return { q: T`Umsatz ${A(U / 1e6)} Mio. €, Ergebnis ${A(G_ / 1e6)} Mio. €, Gesamtkapital ${A(K / 1e6)} Mio. €. Bestimme Umsatzrendite, Kapitalumschlag und ROA.`, fields: [num('Umsatzrendite =', G_ / U * 100, 2, '%'), num('Kapitalumschlag =', U / K, 3, ''), num('ROA =', G_ / K * 100, 2, '%')], sol: T`\(\frac{${A(G_ / 1e6)}}{${A(U / 1e6)}} = ${pt(G_ / U)}\); \(\frac{${A(U / 1e6)}}{${A(K / 1e6)}} = ${nt(U / K, 3)}\); ROA = Produkt = \(${pt(G_ / K)}\).` };
+});
+G3('ccc', 'e-analyse', 'Cash Conversion Cycle', () => {
+  const U = rA(100, 900, 10), UK = Math.round(U * R(50, 80) / 100), V = Math.round(UK * R(5, 30) / 100), F = Math.round(U * R(5, 25) / 100), Vb = Math.round(UK * R(5, 20) / 100), dio = V / UK * 365, dso = F / U * 365, dpo = Vb / UK * 365;
+  return { q: T`(Mio. €) Umsatz ${U}, Umsatzkosten ${UK}, Vorräte ${V}, Forderungen LuL ${F}, Verbindlichkeiten LuL ${Vb}. Berechne DIO, DSO, DPO und den Cash Conversion Cycle (365 Tage).`, fields: [num('DIO =', dio, 1, 'Tage'), num('DSO =', dso, 1, 'Tage'), num('DPO =', dpo, 1, 'Tage'), num('CCC =', dio + dso - dpo, 1, 'Tage')], sol: T`DIO = ${V}/${UK} × 365 = ${nt(dio, 1)}; DSO = ${F}/${U} × 365 = ${nt(dso, 1)}; DPO = ${Vb}/${UK} × 365 = ${nt(dpo, 1)}; CCC = ${nt(dio + dso - dpo, 1)} Tage.` };
+});
+G3('zinsdeckung', 'e-analyse', 'Zinsdeckungsgrad', () => {
+  const ebit = rA(5, 200, 1), z = rA(1, 40, 1);
+  return { q: T`EBIT ${ebit} Mio. €, Zinsaufwand ${z} Mio. €. Wie hoch ist der Zinsdeckungsgrad?`, fields: [num('Zinsdeckung =', ebit / z, 2, '×')], sol: T`EBIT / Zinsaufwand = ${ebit}/${z} = ${nt(ebit / z)} – je höher, desto besser kann das Unternehmen seine Zinsen aus dem operativen Ergebnis decken.` };
+});
+
+/* ---------------------------------------------------------------- Lexikon */
+LEX_CATS.push({ id: 'ebf', name: 'Finanzinstrumente, EK & Rückstellungen', subj: 'eb' }, { id: 'ebe', name: 'Umsatzerlöse & Analyse', subj: 'eb' });
+EBLEX('ebf', [
+  ['Finanzinstrument', 'Vertrag, der bei einem Unternehmen zu einem finanziellen Vermögenswert und bei einem anderen zu einer finanziellen Verbindlichkeit oder einem EK-Instrument führt.'],
+  ['Geschäftsmodell', 'IFRS 9: wie ein Unternehmen finanzielle VW steuert – Halten, Halten und Verkaufen oder Handeln.'],
+  ['Zahlungsstromkriterium', 'IFRS 9: Zahlungen bestehen ausschließlich aus Zins und Tilgung (SPPI-Test).'],
+  ['Fortgeführte Anschaffungskosten', 'Kategorie AC: Zugangswert, fortgeschrieben mit der Effektivzinsmethode, abzüglich Tilgung und Wertminderung.'],
+  ['FVOCI', 'Fair Value through Other Comprehensive Income: Fair-Value-Änderungen im OCI (bei FK-Instrumenten mit, bei EK-Instrumenten ohne Recycling).'],
+  ['FVTPL', 'Fair Value through Profit or Loss: Fair-Value-Änderungen in der GuV.'],
+  ['Recycling', 'Umbuchung von im OCI kumulierten Beträgen in die GuV beim Abgang.'],
+  ['Effektivzins', 'Zinssatz, der die künftigen Zahlungen genau auf den Ausgabe-/Auszahlungsbetrag abzinst.'],
+  ['Agio', 'Aufgeld: Ausgabe über dem Nennwert (Anleihe) bzw. Aufgeld bei Aktienausgabe (Kapitalrücklage).'],
+  ['Disagio', 'Abgeld: Auszahlung unter dem Nennwert; HGB-Wahlrecht für ARAP.'],
+  ['Expected Credit Loss', 'Erwarteter Kreditverlust nach IFRS 9 (ECL) – Risikovorsorge in drei Stufen.'],
+  ['12-Monats-ECL', 'Erwartete Verluste aus Ausfallereignissen in den nächsten 12 Monaten (Stufe 1).'],
+  ['Lifetime-ECL', 'Erwartete Verluste über die gesamte Restlaufzeit (Stufen 2 und 3, vereinfachter Ansatz).'],
+  ['Wertberichtigungstabelle', 'Vereinfachter Ansatz: Ausfallquoten je Überfälligkeits-Laufzeitband.'],
+  ['Gezeichnetes Kapital', 'Grundkapital einer AG: Anzahl Aktien × Nennwert.'],
+  ['Kapitalrücklage', 'Eigenkapital aus Aufgeldern bei der Ausgabe von Anteilen.'],
+  ['Gewinnrücklagen', 'Im Unternehmen einbehaltene (thesaurierte) Gewinne.'],
+  ['Eigenkapitalveränderungsrechnung', 'Zeigt die Entwicklung jedes EK-Bestandteils: Gesamtergebnis, Einlagen, Dividenden.'],
+  ['Rückstellung', 'Schuld, die hinsichtlich Fälligkeit oder Höhe ungewiss ist (IAS 37).'],
+  ['Eventualverbindlichkeit', 'Mögliche Verpflichtung (Abfluss nicht wahrscheinlich) – nur Anhangangabe.'],
+  ['Faktische Verpflichtung', 'Durch bisheriges Verhalten geweckte berechtigte Erwartung Dritter (z. B. Kulanz).'],
+  ['Aufwandsrückstellung', 'Rückstellung ohne Außenverpflichtung – nach IFRS verboten.'],
+  ['Drohverlustrückstellung', 'Rückstellung für belastende Verträge (unavoidable costs > benefits).'],
+  ['Aufzinsung', 'Jährliche Erhöhung einer abgezinsten Rückstellung um den Zinsanteil – Finanzaufwand.', T`RSt_{t-1}\cdot r`]
+]);
+EBLEX('ebe', [
+  ['Fünf-Schritte-Modell', 'IFRS 15: Vertrag → Leistungsverpflichtungen → Transaktionspreis → Aufteilung → Erlöserfassung.'],
+  ['Leistungsverpflichtung', 'Zusage, ein eigenständig abgrenzbares Gut oder eine Dienstleistung zu übertragen.'],
+  ['Transaktionspreis', 'Gegenleistung, die das Unternehmen erwartet (inkl. variabler Bestandteile, ohne Finanzierungsanteil).'],
+  ['Einzelveräußerungspreis', 'Preis, zu dem ein Gut einzeln verkauft würde – Basis für die Aufteilung.'],
+  ['Vertragsverbindlichkeit', 'Erhaltene Gegenleistung vor Erbringung der Leistung.'],
+  ['Vertragsvermögenswert', 'Leistung erbracht, aber noch kein unbedingter Zahlungsanspruch.'],
+  ['Zeitraumbezogene Erlöserfassung', 'Umsatz nach Leistungsfortschritt (Input- oder Outputmethode).'],
+  ['Zeitpunktbezogene Erlöserfassung', 'Umsatz bei Übergang der Verfügungsgewalt auf den Kunden.'],
+  ['Inputmethode', 'Fortschrittsmessung über eingesetzte Ressourcen: Kosten, Arbeitsstunden, Zeit.'],
+  ['Outputmethode', 'Fortschrittsmessung über erreichte Ergebnisse: Meilensteine, gelieferte Einheiten.'],
+  ['Finanzierungskomponente', 'Zinsanteil bei deutlich späterer (oder früherer) Zahlung – vom Umsatz abzutrennen.'],
+  ['Completed Contract', 'HGB: Gewinnrealisierung bei Langfristfertigung erst nach Fertigstellung.'],
+  ['DuPont-Schema', 'Zerlegung der Rentabilität: ROA = Umsatzrendite × Kapitalumschlag.'],
+  ['DIO', 'Days Inventory Outstanding: Lagerdauer in Tagen.', T`\frac{\text{Vorräte}}{\text{Umsatzkosten}}\cdot 365`],
+  ['DSO', 'Days Sales Outstanding: Forderungslaufzeit in Tagen.', T`\frac{\text{Forderungen}}{\text{Umsatz}}\cdot 365`],
+  ['DPO', 'Days Payables Outstanding: Lieferantenziel in Tagen.', T`\frac{\text{Verbindlichkeiten LuL}}{\text{Umsatzkosten}}\cdot 365`],
+  ['Cash Conversion Cycle', 'Kapitalbindungsdauer im operativen Geschäft: DIO + DSO − DPO.'],
+  ['Zinsdeckungsgrad', 'EBIT / Zinsaufwand.']
+]);
+
+"use strict";
 /* ============ Taschenrechner (offline, über jeder Aufgabe) ============ */
 const CALC = { expr: '', ans: null, hist: '', fresh: false, target: null, open: false };
 const calcPretty = e => e.replace(/sqrt\(/g, '√(').replace(/exp\(/g, 'e^(').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−').replace(/\./g, ',');
@@ -5479,7 +6488,7 @@ const SUBJECTS = [
     sub: () => `${CHAPTERS.filter(c => !c.subj).length} Kapitel · ${TOPICS.filter(t => !chapterOf(t.ch).subj).length} Unterthemen`, progress: () => { const cs = CHAPTERS.filter(c => !c.subj); return sum(cs.map(c => chapterProgress(c.id))) / cs.length; } },
   { id: 'eb', title: 'Externe Berichterstattung', short: 'Externe Berichterstattung', hero: 'HGB & IFRS · Prof. Dr. Jörg R. Werner · Frankfurt School', go: '#/e', icon: 'book', style: '--acc:#fbbf24;--accb:#10b981',
     sub: () => `${CHAPTERS.filter(c => c.subj === 'eb').length} Kapitel · ${TOPICS.filter(t => chapterOf(t.ch).subj === 'eb').length} Unterthemen`, progress: () => { const cs = CHAPTERS.filter(c => c.subj === 'eb'); return cs.length ? sum(cs.map(c => chapterProgress(c.id))) / cs.length : 0; },
-    note: 'Aktuell enthalten: Kapitel 0–2. Kapitel 3–6 (HGB & IFRS, operative Vermögenswerte, Finanzinstrumente & Rückstellungen, Ertragslage) folgen.' }
+    note: 'Kapitel 0–6 komplett: Grundlagen, Abschlüsse, Buchführung, HGB & IFRS, operative Vermögenswerte, Finanzinstrumente & Rückstellungen, Ertragslage.' }
 ];
 /* ---------- aktuelles Fach ---------- */
 let SUBJ = (() => { try { return sessionStorage.getItem('subj') || 'mathe'; } catch (e) { return 'mathe'; } })();
@@ -5563,6 +6572,8 @@ function openExamModal(id) {
 }
 
 "use strict";
+/* Schritt-Kopfzeile: reiner Text (Wörter mit Leerzeichen, kein TeX-Befehl) wird nicht im Mathe-Modus gesetzt */
+const hTeX = h => !/\\/.test(h) && /[a-zäöüß]{3,}\s|\s[a-zäöüß]{3,}/.test(h) ? h : `\\(${h}\\)`;
 /* ============ Oberfläche ============ */
 const $app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -5838,7 +6849,7 @@ function stepRender(box) {
   const valText = (f, v) => f.type === 'mc' ? f.opts[v] : f.type === 'num' ? fmt(parseNum(v), f.dec) + (f.unit ? ' ' + f.unit : '') : esc(v);
   const html = steps.map((s, k) => {
     const state = k < st.si ? 'done' : k === st.si ? 'active' : 'locked';
-    const title = `<div class="gtitle">${s.t}</div>${s.h && state !== 'locked' ? `<div class="small muted">\\(${s.h}\\)</div>` : ''}`;
+    const title = `<div class="gtitle">${s.t}</div>${s.h && state !== 'locked' ? `<div class="small muted">${hTeX(s.h)}</div>` : ''}`;
     if (state === 'done') return `<div class="gstep done ${st.helped[k] ? 'helped' : ''}"><div class="gnum">${st.helped[k] ? '!' : '✓'}</div><div class="gbody">${title}${s.f.map((f, j) => `<div class="gres ${st.helped[k] ? 'help' : 'ok'}">${s.f.length > 1 || !/=\s*\\\)$/.test(f.label) ? f.label + ' ' : f.label + ' '}<b>${valText(f, st.vals[k][j])}</b> ${st.helped[k] ? '(Lösung angezeigt)' : '✓'}</div>`).join('')}</div></div>`;
     if (state === 'locked') return `<div class="gstep locked"><div class="gnum">${k + 1}</div><div class="gbody">${title}</div></div>`;
     return `<div class="gstep active"><div class="gnum">${k + 1}</div><div class="gbody">${title}<div class="fields" style="margin-top:8px">${s.f.map((f, j) => fieldHTML(f, off[k] + j)).join('')}</div>
@@ -5995,7 +7006,7 @@ function mountTestSetup() {
 /* Im Test mit Rechenweg: alle Zwischenschritte als Felder, am Ende bewertet */
 function testTask(g, cfg) {
   const t = newTask(g);
-  if (cfg.steps && hasSteps(g)) { const st = stepsOf(t); t.fields = st.flatMap((s, k) => s.f.map((f, j) => Object.assign({}, f, j === 0 ? { group: `Schritt ${k + 1}: ${s.t}` + (s.h ? ` <span class="small muted">\\(${s.h}\\)</span>` : '') } : {}))); t.stepped = true; }
+  if (cfg.steps && hasSteps(g)) { const st = stepsOf(t); t.fields = st.flatMap((s, k) => s.f.map((f, j) => Object.assign({}, f, j === 0 ? { group: `Schritt ${k + 1}: ${s.t}` + (s.h ? ` <span class="small muted">${hTeX(s.h)}</span>` : '') } : {}))); t.stepped = true; }
   return t;
 }
 function startTest() {
