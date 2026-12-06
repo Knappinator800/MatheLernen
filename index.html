@@ -266,6 +266,9 @@ table.tk td{font-size:13.5px}
 .plot{max-width:360px;margin:10px auto}
 .k4{--acc:#fbbf24;--accb:#f97316}
 .kcard::after{pointer-events:none} .kcard .btn{position:relative;z-index:2}
+.ttimer{margin-left:auto;margin-right:8px;padding:5px 10px;border-radius:12px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;background:rgba(251,191,36,.15);border:1px solid rgba(251,191,36,.5);color:#fde68a;white-space:nowrap}
+.ttimer.warn{background:rgba(248,113,113,.18);border-color:rgba(248,113,113,.6);color:#fecaca;animation:tpulse 1.6s infinite}
+@keyframes tpulse{50%{opacity:.6}}
 </style>
 </head>
 <body>
@@ -5101,25 +5104,31 @@ G3('var_rel', 's-quant', 'VaR aus relativen Änderungen (große Tabelle)', () =>
 const EXAM_POOLS = [
   { title: 'Verständnisfragen – Wahr oder falsch', ids: ['wf'], n: [4, 6] },
   { title: 'Mehrere Antworten können richtig sein', ids: ['wfmulti'], n: [1, 3] },
-  { title: '1 Funktionen & Differentialrechnung', ids: ['graphwahl', 'betrag_eig', 'kostenbegriffe', 'gewinnaufstellen', 'breakeven', 'ablwahl', 'drules', 'extrema', 'f2schluss', 'ableit_info', 'defb', 'bruchgl', 'expgl', 'textgl', 'prodfkt', 'kd_lnx', 'gewinnkubisch', 'erloesmax', 'expnull', 'paarmenge'], n: [6, 10] },
-  { title: '2 Finanzmathematik', ids: ['praktiker_dez', 'praktiker_dez', 'anfangsguthaben', 'auszahlplan', 'sparplan_unter', 'ewfwahl', 'gesamtaend', 'vervielfachung', 'kaufleasing', 'angebotvgl', 'rente_restwert', 'ewigvor', 'forward', 'spotfwd', 'pvspot', 'annu', 'restschuld'], n: [5, 9] },
+  { title: '1 Funktionen & Differentialrechnung', ids: ['graphwahl', 'betrag_eig', 'kostenbegriffe', 'gewinnaufstellen', 'breakeven', 'ablwahl', 'drules', 'extrema', 'f2schluss', 'ableit_info', 'defb', 'bruchgl', 'expgl', 'textgl', 'prodfkt', 'kd_lnx', 'gewinnkubisch', 'erloesmax', 'expnull', 'paarmenge'], n: [6, 11] },
+  { title: '2 Finanzmathematik', ids: ['praktiker_dez', 'praktiker_dez', 'anfangsguthaben', 'auszahlplan', 'sparplan_unter', 'ewfwahl', 'gesamtaend', 'vervielfachung', 'kaufleasing', 'angebotvgl', 'rente_restwert', 'ewigvor', 'forward', 'spotfwd', 'pvspot', 'annu', 'restschuld'], n: [5, 10] },
   { title: '3 Statistik & Wahrscheinlichkeit', ids: ['desk', 'cov', 'quant', 'pfziel', 'pf', 'reggraph', 'streuwahl', 'regkenn', 'regrueck', 'var_rel', 'nvp', 'nvzwischen', 'nvquant', 'zv'], n: [5, 10] }
 ];
 
 /* ---------------------------------------------------------------- Probeklausur: Ansicht & Start */
-let EXAM_LEN = 'voll';
+let EXAM_LEN = 'voll', EXAM_MIN = 115;
+const EXAM_REF = 40;   // Altklausuren: 36–46 Aufgaben, Ø 40
+const examLimit = k => EXAM_MIN ? Math.max(15, Math.round(EXAM_MIN * EXAM_POOLS.reduce((a, p) => a + p.n[k], 0) / EXAM_REF / 5) * 5) : 0;
 function viewExam() {
   const k = EXAM_LEN === 'kurz' ? 0 : 1, tot = EXAM_POOLS.reduce((a, p) => a + p.n[k], 0);
   return `<div class="k4">` + header('Probeklausur', '#/m') + `
   <div class="hero"><h2>Probeklausur</h2><p>Aufbau wie die Altklausuren: erst Verständnisfragen, dann Funktionen, Finanzmathematik und Statistik – in dieser Reihenfolge. Auswertung am Ende.</p></div>
   <div class="glass sect"><h4>Ablauf (${tot} Aufgaben)</h4><table class="tb">${EXAM_POOLS.map(p => `<tr><td style="text-align:left">${p.title}</td><td>${p.n[k]}</td></tr>`).join('')}</table>
-  <h4 style="margin-top:14px">Länge</h4><div class="chips"><button class="tog ${k === 0 ? 'on' : ''}" data-xlen="kurz">Kurz · ${EXAM_POOLS.reduce((a, p) => a + p.n[0], 0)} Aufgaben (~45 min)</button><button class="tog ${k === 1 ? 'on' : ''}" data-xlen="voll">Voll · ${EXAM_POOLS.reduce((a, p) => a + p.n[1], 0)} Aufgaben (~90 min)</button></div>
+  <p class="small muted" style="margin-top:8px">Die Altklausuren hatten 36–46 Aufgaben (im Schnitt 40).</p>
+  <h4 style="margin-top:14px">Länge</h4><div class="chips"><button class="tog ${k === 0 ? 'on' : ''}" data-xlen="kurz">Kurz · ${EXAM_POOLS.reduce((a, p) => a + p.n[0], 0)} Aufgaben</button><button class="tog ${k === 1 ? 'on' : ''}" data-xlen="voll">Voll · ${EXAM_POOLS.reduce((a, p) => a + p.n[1], 0)} Aufgaben (wie die Klausur)</button></div>
+  <h4 style="margin-top:14px">Bearbeitungszeit</h4><div class="chips"><button class="tog ${EXAM_MIN === 115 ? 'on' : ''}" data-xmin="115">115 min (Klausur Januar)</button><button class="tog ${EXAM_MIN === 90 ? 'on' : ''}" data-xmin="90">90 min</button><button class="tog ${!EXAM_MIN ? 'on' : ''}" data-xmin="0">ohne Zeitlimit</button></div>
+  ${EXAM_MIN ? `<p class="small" style="margin-top:8px">⏱ Countdown: <b>${examLimit(k)} min</b>${k === 0 ? ` (anteilig zu ${EXAM_MIN} min für 40 Aufgaben)` : ''}. Die Restzeit steht oben rechts; ab 10 min wird sie rot, bei 0 wird automatisch abgegeben. Schließt du die App, pausiert die Zeit.</p>` : ''}
   <p class="small muted" style="margin-top:12px">Wie in der Klausur werden Prozentergebnisse mal als <b>Dezimalzahl</b> (0,0317), mal <b>in Prozent ohne Zeichen</b> (3,17) abgefragt – achte auf den Hinweis unter dem Eingabefeld. Taschenrechner unten rechts.</p></div>
   ${Store.d.activeTest ? `<p class="small muted" style="margin-top:12px">Hinweis: Die Probeklausur ersetzt deinen angefangenen Test.</p>` : ''}
   <div class="actions"><button class="btn pri grow" id="xstart">${ICONS.test} Probeklausur starten</button></div></div>`;
 }
 function mountExam() {
   $app.querySelectorAll('[data-xlen]').forEach(b => b.onclick = () => { EXAM_LEN = b.dataset.xlen; render(); });
+  $app.querySelectorAll('[data-xmin]').forEach(b => b.onclick = () => { EXAM_MIN = +b.dataset.xmin; render(); });
   const b = document.getElementById('xstart'); if (b) b.onclick = startExam;
 }
 function examTask(g) {
@@ -5135,7 +5144,7 @@ function startExam() {
   });
   SUBJ = 'mathe'; TestState.subj = 'mathe';
   TestState.cfg = { subj: 'mathe', exam: true, ch: [], topics: [], n: items.length, mc: true, calc: true, az: false, steps: false };
-  TestState.items = items.map(t => ({ task: t, ans: null, res: null })); TestState.idx = 0; TestState.elapsed = 0; TestState.resumeAt = Date.now();
+  TestState.items = items.map(t => ({ task: t, ans: null, res: null })); TestState.idx = 0; TestState.elapsed = 0; TestState.resumeAt = Date.now(); TestState.limit = examLimit(k) * 60000; TestState.exam = true; TestState.timeUp = false;
   saveTest(); location.hash = '#/test/run';
 }
 const examCard = () => `<div class="glass kcard k4" style="margin-top:14px;border-color:var(--acc)" data-go="#/klausur">
@@ -7515,7 +7524,7 @@ function deserTask(t) {
 function elapsedMs() { return (TestState.elapsed || 0) + (Date.now() - (TestState.resumeAt || Date.now())); }
 function saveTest() {
   if (!TestState.items.length || TestState.items[0].res) return;
-  Store.d.activeTest = { items: TestState.items.map(it => ({ task: serTask(it.task), ans: it.ans })), idx: TestState.idx, elapsed: elapsedMs(), saved: Date.now(), subj: TestState.subj || SUBJ };
+  Store.d.activeTest = { items: TestState.items.map(it => ({ task: serTask(it.task), ans: it.ans })), idx: TestState.idx, elapsed: elapsedMs(), saved: Date.now(), subj: TestState.subj || SUBJ, limit: TestState.limit || 0, exam: !!TestState.exam };
   Store.save();
 }
 function restoreTest() {
@@ -7523,11 +7532,15 @@ function restoreTest() {
   TestState.subj = a.subj || 'mathe';
   try {
     TestState.items = a.items.map(it => ({ task: deserTask(it.task), ans: it.ans, res: null }));
-    TestState.idx = Math.min(a.idx || 0, TestState.items.length - 1); TestState.elapsed = a.elapsed || 0; TestState.resumeAt = Date.now();
+    TestState.idx = Math.min(a.idx || 0, TestState.items.length - 1); TestState.elapsed = a.elapsed || 0; TestState.resumeAt = Date.now(); TestState.limit = a.limit || 0; TestState.exam = !!a.exam; TestState.timeUp = false;
     return true;
   } catch (e) { delete Store.d.activeTest; Store.save(); return false; }
 }
-function discardTest() { delete Store.d.activeTest; Store.save(); TestState.items = []; }
+function discardTest() { delete Store.d.activeTest; Store.save(); TestState.items = []; TestState.limit = 0; TestState.exam = false; }
+/* Zeitlimit (Probeklausur): Restzeit mm:ss */
+let TTIMER = null;
+const remMs = () => TestState.limit ? TestState.limit - elapsedMs() : null;
+const fmtRem = ms => { const t = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0'); };
 function viewTestSetup(q) {
   const pre = q.ch ? [+q.ch] : subjChapters().filter(c => TOPICS.some(t => t.ch === c.id && !isLexT(t.id))).map(c => c.id);
   const cfg = TestState.cfg = TestState.cfg && !q.ch && TestState.cfg.subj === SUBJ ? TestState.cfg : { subj: SUBJ, ch: pre, topics: TOPICS.filter(t => pre.includes(t.ch)).map(t => t.id), n: 10, mc: true, calc: true, az: true, steps: false };
@@ -7577,7 +7590,7 @@ function startTest() {
     const g = pick(fresh.length ? fresh : byT[tid]); used.add(g.id); items.push(testTask(g, cfg)); k++;
   }
   TestState.items = shuffle(items).map(t => ({ task: t, ans: null, res: null }));
-  TestState.idx = 0; TestState.elapsed = 0; TestState.resumeAt = Date.now();
+  TestState.idx = 0; TestState.elapsed = 0; TestState.resumeAt = Date.now(); TestState.limit = 0; TestState.exam = false; TestState.timeUp = false;
   saveTest();
   location.hash = '#/test/run';
 }
@@ -7585,7 +7598,8 @@ function viewTestRun() {
   if ((!TestState.items.length || TestState.items[0].res) && !restoreTest()) return viewTestSetup({});
   const i = TestState.idx, N = TestState.items.length, it = TestState.items[i];
   const last = i === N - 1;
-  return `<div class="kt">` + header(`Test · ${i + 1}/${N}`, '#/test') + `<div class="prog"><i style="width:${(i) / N * 100}%"></i></div><div style="height:14px"></div>
+  const rm = remMs(), tim = rm != null ? `<span class="ttimer${rm < 600000 ? ' warn' : ''}" id="ttimer" title="Restzeit">⏱ ${fmtRem(rm)}</span>` : '';
+  return `<div class="kt">` + header(`${TestState.exam ? 'Klausur' : 'Test'} · ${i + 1}/${N}`, TestState.exam ? '#/klausur' : '#/test', tim) + `<div class="prog"><i style="width:${(i) / N * 100}%"></i></div><div style="height:14px"></div>
   <div class="${chapterOf(topicOf(GEN_BY_ID[it.task.gid].topic).ch).cls}" id="tbox">${taskHTML(it.task, { showTopic: true, ans: it.ans, actions: `${i > 0 ? `<button class="btn" id="tprev">${ICONS.back}</button>` : ''}<button class="btn pri grow" id="tnext">${last ? 'Abgeben & auswerten' : 'Weiter'} ${ICONS.next}</button>` })}</div></div>`;
 }
 function mountTestRun() {
@@ -7596,6 +7610,12 @@ function mountTestRun() {
   const save = () => { it.ans = readAnswers(it.task, box); saveTest(); };
   box.addEventListener('input', save); box.addEventListener('click', e => { if (e.target.closest('[data-mc],[data-mu]')) setTimeout(save, 0); });
   const p = document.getElementById('tprev'); if (p) p.onclick = () => { save(); TestState.idx--; saveTest(); render(); };
+  if (TestState.limit) {
+    const tick = () => { const rm = remMs(), el = document.getElementById('ttimer'); if (!el) { clearInterval(TTIMER); TTIMER = null; return; }
+      el.textContent = '⏱ ' + fmtRem(rm); el.classList.toggle('warn', rm < 600000);
+      if (rm <= 0) { clearInterval(TTIMER); TTIMER = null; save(); TestState.timeUp = true; finishTest(); } };
+    TTIMER = setInterval(tick, 1000);
+  }
   document.getElementById('tnext').onclick = () => {
     save();
     if (TestState.idx < TestState.items.length - 1) { TestState.idx++; saveTest(); render(); window.scrollTo(0, 0); }
@@ -7610,7 +7630,8 @@ function finishTest() {
     pts += it.res.filter(r => r.st !== 'bad').length / it.res.length;
   });
   const score = pts / TestState.items.length;
-  Store.d.tests.push({ subj: TestState.subj || SUBJ, date: Date.now(), score, n: TestState.items.length, mins: Math.round(elapsedMs() / 60000) }); delete Store.d.activeTest; Store.d.tests = Store.d.tests.slice(-30); Store.save();
+  if (TTIMER) { clearInterval(TTIMER); TTIMER = null; }
+  Store.d.tests.push({ subj: TestState.subj || SUBJ, date: Date.now(), score, n: TestState.items.length, mins: Math.round(Math.min(elapsedMs(), TestState.limit || Infinity) / 60000), limit: TestState.limit ? Math.round(TestState.limit / 60000) : 0, exam: !!TestState.exam }); delete Store.d.activeTest; Store.d.tests = Store.d.tests.slice(-30); Store.save();
   TestState.score = score; location.hash = '#/test/result';
 }
 function viewTestResult() {
@@ -7621,7 +7642,7 @@ function viewTestResult() {
   const weak = Object.entries(byTopic).filter(([, b]) => b.p / b.n < 0.6).map(([t]) => topicOf(t));
   return `<div class="kt">` + header('Auswertung', subjHome()) + `
   <div class="glass sect" style="text-align:center"><div class="score">${Math.round(TestState.score * 100)} %</div>
-  <div class="muted">${its.filter(it => it.res.every(r => r.st !== 'bad')).length} von ${its.length} Aufgaben vollständig richtig · ${Store.d.tests.slice(-1)[0].mins} min</div></div>
+  <div class="muted">${its.filter(it => it.res.every(r => r.st !== 'bad')).length} von ${its.length} Aufgaben vollständig richtig · ${Store.d.tests.slice(-1)[0].mins}${Store.d.tests.slice(-1)[0].limit ? ' von ' + Store.d.tests.slice(-1)[0].limit : ''} min</div>${TestState.timeUp ? '<div class="ttimer warn" style="display:inline-block;margin-top:10px">⏱ Zeit abgelaufen – automatisch abgegeben</div>' : ''}</div>
   ${weak.length ? `<div class="glass sect"><h4>Wiederholen</h4><div class="chips">${weak.map(t => `<button class="tog on ${chapterOf(t.ch).cls}" data-go="#/t/${t.id}">${t.nr} ${esc(t.title)}</button>`).join('')}</div></div>` : ''}
   <div class="list" style="margin-top:14px">${its.map((it, k) => {
     const st = it.res.every(r => r.st === 'ok') ? 'ok' : it.res.some(r => r.st === 'bad') ? 'bad' : 'near';
@@ -7754,6 +7775,7 @@ function parseHash() {
   return { parts: path.split('/').filter(Boolean), q };
 }
 function render() {
+  if (TTIMER) { clearInterval(TTIMER); TTIMER = null; }
   const { parts, q } = parseHash();
   let html, mount = null;
   setSubj(parts);
