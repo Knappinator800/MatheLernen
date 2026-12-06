@@ -250,6 +250,22 @@ input.took{border-color:#fbbf24 !important;box-shadow:0 0 0 3px rgba(251,191,36,
 .slots.book .slot span:empty{display:none}
 .slots.book .slot b{text-align:left;font-size:14px;line-height:1.3}
 table.tk td{font-size:13.5px}
+/* Mehrfachauswahl (Klausur: „mehrere Antworten können richtig sein") */
+.mc.multi button{display:flex;gap:10px;align-items:flex-start}
+.mc.multi .box{flex:0 0 18px;height:18px;margin-top:2px;border-radius:5px;border:2px solid var(--muted);display:inline-flex;align-items:center;justify-content:center}
+.mc.multi button.sel .box{border-color:var(--acc);background:var(--acc)}
+.mc.multi button.sel .box::after{content:'✓';color:#0b1020;font-size:12px;font-weight:800}
+.mc.multi button.missed{border-style:dashed}
+.mc.multi button.neutral{opacity:.6}
+.akchip{background:rgba(251,191,36,.16)!important;border-color:rgba(251,191,36,.55)!important;color:#fde68a!important}
+.akn{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:11px;background:rgba(251,191,36,.16);color:#fde68a;border:1px solid rgba(251,191,36,.45)}
+/* Graphen-Auswahl */
+.mc.graphs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mc.graphs button{padding:6px;text-align:center}
+.mc.graphs svg,.plot svg{width:100%;height:auto;display:block}
+.plot{max-width:360px;margin:10px auto}
+.k4{--acc:#fbbf24;--accb:#f97316}
+.kcard::after{pointer-events:none} .kcard .btn{position:relative;z-index:2}
 </style>
 </head>
 <body>
@@ -4599,6 +4615,534 @@ LEXADD('stat', [
 ]);
 
 "use strict";
+/* ================= Mathe: Klausurtraining nach den Altklausuren (Teil I–VIII) =================
+   – Kapitel 4 „Klausurtraining“: Wahr/Falsch, Mehrfachauswahl, Lernzettel zum Klausuraufbau
+   – neue Aufgabentypen in den passenden Unterthemen (markiert mit „Altklausur-Typ“)
+   – Probeklausur-Modus (Aufbau wie die Altklausuren), Pools unten in EXAM_POOLS */
+
+/* ---------------------------------------------------------------- Plot-Helfer (SVG) */
+let PLOT_ID = 0;
+function plotSVG(o) {
+  const W = o.w || 220, H = o.h || 170, [x0, x1] = o.xr, [y0, y1] = o.yr, pl = 22, pr = 8, pt_ = 8, pb = 18, id = 'pc' + (++PLOT_ID);
+  const X = x => pl + (x - x0) / (x1 - x0) * (W - pl - pr), Y = y => H - pb - (y - y0) / (y1 - y0) * (H - pt_ - pb);
+  const xs = o.xstep || 1, ys = o.ystep || 1, xl = o.xlab || xs, yl = o.ylab || ys, f2 = v => fmtc(v, 2);
+  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="${id}"><rect x="${pl}" y="${pt_}" width="${W - pl - pr}" height="${H - pt_ - pb}"/></clipPath></defs>`;
+  for (let x = Math.ceil(x0 / xs - 1e-9) * xs; x <= x1 + 1e-9; x += xs) s += `<line x1="${X(x)}" y1="${Y(y0)}" x2="${X(x)}" y2="${Y(y1)}" stroke="currentColor" stroke-opacity=".13"/>`;
+  for (let y = Math.ceil(y0 / ys - 1e-9) * ys; y <= y1 + 1e-9; y += ys) s += `<line x1="${X(x0)}" y1="${Y(y)}" x2="${X(x1)}" y2="${Y(y)}" stroke="currentColor" stroke-opacity=".13"/>`;
+  const ax = x0 <= 0 && x1 >= 0 ? 0 : x0, ay = y0 <= 0 && y1 >= 0 ? 0 : y0;
+  s += `<line x1="${X(x0)}" y1="${Y(ay)}" x2="${X(x1)}" y2="${Y(ay)}" stroke="currentColor" stroke-opacity=".6"/><line x1="${X(ax)}" y1="${Y(y0)}" x2="${X(ax)}" y2="${Y(y1)}" stroke="currentColor" stroke-opacity=".6"/>`;
+  for (let x = Math.ceil(x0 / xl - 1e-9) * xl; x <= x1 + 1e-9; x += xl) if (Math.abs(x) > 1e-9 || ax !== 0) s += `<text x="${X(x)}" y="${Math.min(H - 4, Y(ay) + 11)}" font-size="8.5" text-anchor="middle" fill="currentColor" fill-opacity=".7">${f2(x)}</text>`;
+  for (let y = Math.ceil(y0 / yl - 1e-9) * yl; y <= y1 + 1e-9; y += yl) if (Math.abs(y) > 1e-9 || ay !== 0) s += `<text x="${Math.max(2, X(ax) - 3)}" y="${Y(y) + 3}" font-size="8.5" text-anchor="end" fill="currentColor" fill-opacity=".7">${f2(y)}</text>`;
+  s += `<g clip-path="url(#${id})">`;
+  (o.fns || []).forEach((f, k) => {
+    let d = '', pen = false; const N = 240, span = y1 - y0;
+    for (let i = 0; i <= N; i++) { const x = x0 + (x1 - x0) * i / N, y = f(x); if (!isFinite(y) || y < y0 - 2 * span || y > y1 + 2 * span) { pen = false; continue; } d += (pen ? 'L' : 'M') + X(x).toFixed(1) + ' ' + Y(y).toFixed(1); pen = true; }
+    s += `<path d="${d}" fill="none" stroke="${k ? '#f472b6' : 'var(--acc,#8b7bff)'}" stroke-width="2.2"/>`;
+  });
+  (o.pts || []).forEach(([x, y]) => { s += `<circle cx="${X(x).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="2.8" fill="var(--accb,#60a5fa)"/>`; });
+  s += '</g>';
+  if (o.xname) s += `<text x="${W - pr}" y="${Y(ay) - 4}" font-size="8.5" text-anchor="end" fill="currentColor" fill-opacity=".8">${o.xname}</text>`;
+  if (o.yname) s += `<text x="${X(ax) + 4}" y="${pt_ + 8}" font-size="8.5" fill="currentColor" fill-opacity=".8">${o.yname}</text>`;
+  return s + '</svg>';
+}
+const sameFn = (f, g, xs = [-2.3, -1.1, -0.4, 0.3, 0.9, 1.7, 2.6]) => xs.every(x => Math.abs(f(x) - g(x)) < 1e-9);
+const AKG = id => { const g = GEN_BY_ID[id]; if (g) g.ak = true; return g; };
+const fixMC = (label, opts, ans) => ({ type: 'mc', label, opts, ans });   // MC ohne Mischen (feste Reihenfolge)
+const sgK = (c, first) => c < 0 ? (first ? '-' : ' - ') + ntc(-c) : (first ? ntc(c) : ' + ' + ntc(c));
+const polyT = (cs, v = 'x') => { let o = '', first = true; cs.forEach(([c, e]) => { if (Math.abs(c) < 1e-12) return; const ac = Math.abs(c), cc = e === 0 || ac !== 1 ? ntc(ac) : ''; o += (c < 0 ? (first ? '-' : ' - ') : first ? '' : ' + ') + cc + (e === 0 ? '' : e === 1 ? v : v + '^{' + e + '}'); first = false; }); return o || '0'; };
+
+/* ---------------------------------------------------------------- Kapitel 4 */
+CHAPTERS.push({ id: 4, cls: 'k4', icon: 'test', title: 'Klausurtraining', short: 'Klausur', sub: 'Kapitel 4 · Wahr/Falsch, Mehrfachauswahl, Probeklausur', hero: 'Nach den 8 Altklausuren' });
+TOPICS.push({ id: 'k-wf', ch: 4, nr: '4.1', title: 'Wahr oder falsch & Mehrfachauswahl', sheet: T`
+<h3>So sind die Altklausuren aufgebaut</h3>
+<table class="tb"><tr><th>Teil</th><th>Inhalt</th><th>Umfang</th></tr>
+<tr><td>Verständnisfragen</td><td style="text-align:left">Wahr oder falsch, ab Teil IV zusätzlich „mehrere Antworten können richtig sein“</td><td>5–11</td></tr>
+<tr><td>1 Funktionen</td><td style="text-align:left">Graph zuordnen, Kosten/Gewinn, Break-even, Ableitung wählen, Extremstellen-Kandidaten, Schluss aus \(f''\), Definitionsbereich, Produktionsfunktion</td><td>10–15</td></tr>
+<tr><td>2 Finanzmathematik</td><td style="text-align:left">Praktikerformel, exakter Effektivzins (2 Jahre), Sparpläne vor-/nachschüssig und unterjährig, Darlehensrate, ewige Rente, Forward/Spot, Angebotsvergleiche</td><td>8–12</td></tr>
+<tr><td>3 Statistik</td><td style="text-align:left">Mittelwert, Varianz, Kovarianz, Korrelation, Median & Quantil, Portfolio, Regression (auch aus dem Graphen), VaR, Normalverteilung, \(E(X)\) und \(V(X)\)</td><td>10–14</td></tr></table>
+<h3>Eingabeformat – genau lesen!</h3>
+<ul><li>„als <b>Dezimalzahl</b> (nicht als Prozentzahl)“ → 3,17 % als <b>0,0317</b></li><li>„in Prozent, aber <b>ohne Prozentzeichen</b>“ → <b>3,17</b></li><li>Die App fragt beide Varianten ab – in der Probeklausur zufällig gemischt.</li></ul>
+<h3>Typische Fallen</h3>
+<ul><li>\(f''(x_0) = 0\) → mit der zweiten Ableitung <b>keine Aussage</b> möglich.</li><li>Sattelpunkt: \(f' = 0\), \(f'' = 0\), \(f''' \neq 0\); Wendestelle ohne Sattel: \(f' \neq 0\), \(f'' = 0\), \(f''' \neq 0\).</li>
+<li>Betriebsoptimum: Durchschnittskosten = <b>Grenzkosten</b> (nicht Grenzerlöse); Gewinnmaximum: Grenzerlös = Grenzkosten.</li><li>Break-even: Nullstelle von \(G\) – nicht \(G'(x) = 0\).</li>
+<li>Normalverteilung: \(P(X = a) = 0\) (stetig), und \(P(X \le a) = P(X < a)\).</li><li>Korrelationskoeffizient = Kovarianz geteilt durch das Produkt der <b>Standardabweichungen</b>.</li>
+<li>Fixkosten bei \(K(x) = a\,e^{kx} + b\): \(K_f = K(0) = a + b\).</li><li>Vorschüssig: Endwertfaktor mit zusätzlichem Faktor \(q\).</li></ul>
+<h3>Teilpunkte</h3><p>Bei einigen Aufgaben gibt es ein Freitextfeld „Rechenweg für Teilpunkte“ bzw. „Begründen Sie rechnerisch“. Übe dafür den Modus <b>Schritt für Schritt</b> – genau diese Zwischenschritte gehören in das Feld.</p>` });
+
+/* ---------------------------------------------------------------- Wahr/Falsch-Bank (alle Aussagen der Altklausuren) */
+const WF = [
+  ['Ein Polynom 3. Grades hat mindestens eine Nullstelle.', true, 'Ungerader Grad: für \\(x\\to\\pm\\infty\\) gehen die Werte gegen \\(\\pm\\infty\\) mit verschiedenen Vorzeichen → nach dem Zwischenwertsatz gibt es eine Nullstelle.'],
+  [T`Die Funktion \(f\) sei stetig und differenzierbar. Ist \(f'(x_0) < 0\) für alle \(x_0 \in [-1, 1]\), so ist \(f(-1) > f(1)\).`, true, 'Negative Ableitung → streng monoton fallend → der linke Wert ist größer.'],
+  ['Um denselben Zinsertrag zu erzielen wie bei einer ganzjährigen exponentiellen Verzinsung, muss der Zinssatz bei monatlicher exponentieller Verzinsung höher gewählt werden.', false, 'Monatlich wirkt der Zinseszins öfter – der Zinssatz kann <b>niedriger</b> sein.'],
+  ['An der Stelle des maximalen Gewinns sind Grenzerlöse und Grenzkosten gleich.', true, T`\(G'(x) = E'(x) - K'(x) = 0 \Leftrightarrow E'(x) = K'(x)\).`],
+  ['Die Genauigkeit der Praktikerformel ist für längere Restlaufzeiten im Allgemeinen besser als für kürzere Restlaufzeiten.', false, 'Die Praktikerformel vernachlässigt den Zinseszins – je länger die Laufzeit, desto <b>schlechter</b>.'],
+  ['Die Genauigkeit der Praktikerformel ist für längere Restlaufzeiten im Allgemeinen schlechter als für kürzere Restlaufzeiten.', true, 'Ohne Zinseszins wächst der Fehler mit der Laufzeit.'],
+  ['Im Betriebsoptimum sind die Durchschnittskosten gleich den Grenzerlösen.', false, 'Im Betriebsoptimum (Minimum der Stückkosten) gilt Durchschnittskosten = <b>Grenzkosten</b>.'],
+  ['Im Betriebsoptimum sind die Durchschnittskosten gleich den Grenzkosten.', true, T`Minimum von \(k(x) = K(x)/x\): \(k'(x) = 0 \Leftrightarrow K'(x) = K(x)/x\).`],
+  ['Wenn die Durchschnittskosten eines Unternehmens minimal sind, sind die Grenzkosten gleich den Durchschnittskosten.', true, 'Das ist genau das Betriebsoptimum.'],
+  ['Bei jährlicher Verzinsung ist der Zinseszinseffekt geringer als bei unterjähriger Verzinsung.', true, 'Je öfter Zinsen gutgeschrieben werden, desto stärker der Zinseszins.'],
+  ['Bei unterjähriger Verzinsung ist der Zinseszinseffekt geringer als bei jährlicher Verzinsung.', false, 'Umgekehrt – unterjährig ist der Effekt größer.'],
+  ['Die Standardabweichung ist eine Streuungskennzahl.', true, 'Wie Varianz und Spannweite.'],
+  ['Der Mittelwert ist eine Streuungskennzahl.', false, 'Der Mittelwert ist eine <b>Lagekennzahl</b>.'],
+  ['Unter dem Effektivzinssatz versteht man den Zinssatz der ganzjährigen exponentiellen Verzinsung.', true, 'Effektivzins = äquivalenter Jahreszins bei jährlicher Zinseszinsrechnung.'],
+  ['Ein Polynom 2. Grades hat mindestens eine Nullstelle.', false, T`Gegenbeispiel: \(x^2 + 1\).`],
+  [T`Die Funktion \(f: \mathbb{R} \to \mathbb{R}\) mit \(f(x) = e^x - 1\) ist nach unten beschränkt.`, true, T`\(e^x > 0\) → \(f(x) > -1\).`],
+  ['Das Risiko eines Portfolios kann niemals kleiner sein als die Risiken der einzelnen Finanztitel.', false, 'Durch Diversifikation (Korrelation < 1) kann das Portfoliorisiko kleiner als jedes Einzelrisiko sein.'],
+  ['Bei positiver Korrelation der Finanztitel kann das Risiko eines Portfolios auch größer als die Risiken der einzelnen Finanztitel sein.', false, T`Für Anteile zwischen 0 und 1 gilt \(\sigma_P \le w\sigma_A + (1-w)\sigma_B \le \max(\sigma_A, \sigma_B)\).`],
+  [T`Gilt \(f''(x_0) > 0\), so ist bei \(x_0\) immer ein Minimum.`, false, T`Zusätzlich muss \(f'(x_0) = 0\) gelten.`],
+  [T`Gilt \(f'(x_0) = 0\), so ist bei \(x_0\) immer eine Extremstelle.`, false, T`Gegenbeispiel: \(x^3\) bei 0 (Sattelpunkt).`],
+  [T`Gilt \(f''(x_0) = 0\), so ist bei \(x_0\) immer eine Wendestelle oder ein Sattelpunkt.`, false, T`Gegenbeispiel: \(x^4\) bei 0 – dort liegt ein Minimum.`],
+  [T`Die Funktion \(f: \mathbb{R} \to \mathbb{R}\) mit \(f(x) = x^2 - 2\) ist nach oben beschränkt.`, false, 'Die Parabel ist nach oben offen – nur nach unten beschränkt.'],
+  ['Der Wertebereich gibt an, welche Werte für x in eine Funktion eingesetzt werden dürfen.', false, 'Das ist der <b>Definitionsbereich</b>.'],
+  [T`Die Betragsfunktion \(f(x) = |x|\) ist bei \(x = 0\) differenzierbar.`, false, 'Knick – links Steigung −1, rechts +1.'],
+  [T`Für eine stetige Zufallsvariable \(X\) gilt im Allgemeinen \(P(X \le a) \neq P(X < a)\).`, false, T`Bei stetigen ZV ist \(P(X = a) = 0\), also sind beide gleich.`],
+  [T`Die Funktion \(f: \mathbb{R} \to \mathbb{R}\) mit \(f(x) = x^3 + 2\) ist nach unten beschränkt.`, false, T`Für \(x \to -\infty\) geht \(f(x) \to -\infty\).`],
+  [T`Das Polynom \(p(x) = 3x^5 - 2x^3 + 5x - 1\) hat mindestens eine Nullstelle.`, true, 'Ungerader Grad.'],
+  [T`Je kleiner das Bestimmtheitsmaß \(R^2\) ist, desto aussagekräftiger ist die lineare Regression bzw. der Beta-Faktor.`, false, T`Je <b>größer</b> \(R^2\) (max. 1), desto besser erklärt die Gerade die Daten.`],
+  [T`Eine lineare Regressionsgerade geht immer durch den Punkt \((\bar x, \bar y)\).`, true, T`Aus \(\alpha = \bar y - \beta\bar x\) folgt \(\alpha + \beta\bar x = \bar y\).`],
+  [T`Die Funktion \(f: \mathbb{R} \to \mathbb{R}\) mit \(f(x) = e^{-x}\) ist nach unten beschränkt.`, true, 'Durch 0 – die e-Funktion ist immer positiv.'],
+  ['Der Graph einer kubischen Funktion kann höchstens drei Schnittpunkte mit der senkrechten Achse haben.', false, 'Mit der <b>senkrechten</b> (y-)Achse hat jede auf ganz ℝ definierte Funktion genau einen Schnittpunkt. Höchstens drei gilt für die x-Achse.'],
+  ['Ein Polynom n-ten Grades hat höchstens n reelle Nullstellen.', true, 'Fundamentalsatz/Polynomdivision.'],
+  [T`Beim Break-Even muss der marginale Gewinn Null werden, also \(G'(x) = 0\) gelten.`, false, T`Break-even: \(G(x) = 0\). \(G'(x) = 0\) ist die Bedingung für das Gewinnmaximum.`],
+  [T`Alle Lösungen der Gleichung \(f(x) = 0\) heißen Nullstellen der Funktion \(f\).`, true, 'Definition.'],
+  [T`Die Funktion \(f: \mathbb{R} \to \mathbb{R}\), \(f(x) = e^x\) hat ein Minimum bei \(x = 0\).`, false, T`\(e^x\) ist streng monoton steigend und hat kein Minimum (nur die Schranke 0).`],
+  ['Bei negativen Zinsen und linearer Verzinsung ist das Kapital nach t Jahren weniger wert als heute.', true, T`\(K_t = K_0(1 + r\,t)\) mit \(r < 0\) → \(K_t < K_0\).`],
+  ['Wenn zwei Variablen perfekt negativ korreliert sind (Korrelationskoeffizient = −1), liegen alle Beobachtungspaare exakt auf einer Geraden.', true, 'Bei ρ = ±1 liegt ein exakter linearer Zusammenhang vor (fallende Gerade).'],
+  ['Wenn zwei Renditen perfekt positiv korreliert sind (Korrelationskoeffizient = 1), ist durch Diversifikation keine Risikoreduktion möglich.', true, T`Dann ist \(\sigma_P = w\sigma_A + (1-w)\sigma_B\) – nur ein gewichteter Durchschnitt.`],
+  ['Die Ableitung einer konstanten Funktion ist gleich der Funktion selbst.', false, 'Die Ableitung einer Konstanten ist 0.'],
+  ['Wenn Grenzerlös und Grenzkosten gleich sind, liegt immer ein Gewinnmaximum vor.', false, T`Das ist nur die notwendige Bedingung – es kann auch ein Minimum sein (\(G'' > 0\)).`],
+  ['Wenn zwei Renditen unkorreliert sind, hat ein Portfolio aus diesen beiden Anlagen immer eine geringere Varianz als jede der beiden Einzelanlagen.', false, 'Nicht immer – z. B. wenn fast alles in der riskanteren Anlage steckt, liegt die Varianz über der der sicheren.']
+];
+G3('wf', 'k-wf', 'Wahr oder falsch?', () => {
+  const [s, r, e] = WF[pickFresh('wf', WF.length)];
+  return { q: s, fields: [fixMC('', ['Wahr', 'Falsch'], r ? 0 : 1)], sol: `<b>${r ? 'Wahr' : 'Falsch'}.</b> ${e}` };
+}, { mc: true, nv: WF.length });
+const WFM = [
+  [T`Gesucht sind die Nullstellen des Polynoms \(f(x) = x^5 - 2x^3 + 3x^2 + 7x - 4\). Welche Aussagen sind richtig?`, [
+    ['Es gibt eine allgemeine Lösungsformel, ähnlich wie die pq-Formel, nur sehr viel komplizierter.', false, 'ab Grad 5 nicht'],
+    [T`Haben wir eine Nullstelle \(x_1\) gefunden, können wir mit der Polynomdivision den Grad reduzieren. Dabei teilt man durch \((x + x_1)\).`, false, T`man teilt durch \((x - x_1)\)`],
+    ['Das Polynom hat höchstens 5 Nullstellen.', true, 'Grad 5'],
+    ['Das Polynom hat mindestens eine Nullstelle.', true, 'ungerader Grad'],
+    ['Für Polynome ab Grad 5 gibt es keine allgemeinen Lösungsformeln mehr.', true, 'Satz von Abel–Ruffini']]],
+  ['Welche Aussagen bezüglich einer Kosten-, Erlös- und Gewinnfunktion sind richtig?', [
+    ['Die Gewinnschwelle (Break-Even) ist eine beliebige Nullstelle der Gewinnfunktion.', false, 'die Gewinnschwelle ist die Nullstelle, ab der der Gewinn positiv wird (die zweite heißt Gewinngrenze)'],
+    ['Im Betriebsoptimum sind die Durchschnittskosten gleich den Grenzerlösen.', false, 'gleich den Grenzkosten'],
+    ['An der Stelle des maximalen Gewinns sind Grenzerlöse und Grenzkosten gleich.', true, "G' = E' − K' = 0"],
+    ['Die Gewinnfunktion ergibt sich aus der Differenz von Erlösen und Kosten.', true, 'G = E − K']]],
+  [T`Bei einer Funktion \(f(x)\) soll eine Kurvendiskussion durchgeführt werden. Welche Aussagen stimmen?`, [
+    [T`Bei einem Sattelpunkt muss \(f'(x) \neq 0\) gelten.`, false, T`beim Sattelpunkt ist \(f' = 0\)`],
+    ['Wo die zweite Ableitung ≥ 0 ist, ist die Funktion konkav.', false, 'f″ ≥ 0 → konvex'],
+    ['Die notwendige Bedingung für Extremstellen ist, dass die erste Ableitung verschwindet (= 0 wird).', true, ''],
+    ['Ist die erste Ableitung negativ, so ist die Funktion streng monoton fallend.', true, '']]],
+  [T`Zu einem Datensatz \((x_1, y_1), \dots, (x_n, y_n)\) wird eine lineare Regression mit \(y = \alpha + \beta x\) durchgeführt. Welche Aussagen stimmen?`, [
+    ['Die Regressionsgerade wird häufig über die Methode der kleinsten Quadrate bestimmt; dabei wird die Summe der Fehlerquadrate minimiert.', true, ''],
+    [T`Je kleiner das Bestimmtheitsmaß \(R^2\) ist, desto aussagekräftiger ist die lineare Regression.`, false, 'je größer, desto besser'],
+    [T`Die Regressionsgerade verläuft immer durch den Schwerpunkt \((\bar x, \bar y)\).`, true, ''],
+    [T`Der Parameter \(\beta\) beschreibt den Achsenabschnitt der Geraden.`, false, 'β ist die Steigung, α der Achsenabschnitt']]],
+  ['Welche Aussagen über die Normalverteilung sind wahr?', [
+    [T`Um \(P(X = x)\) zu berechnen, liest man aus der Tabelle \(F\big(\frac{x - \mu}{\sigma}\big)\) ab.`, false, 'P(X = x) = 0 bei stetigen Verteilungen'],
+    [T`Egal wie man \(\mu\) und \(\sigma\) wählt, die Fläche unter der Glockenkurve ist immer genau 1.`, true, 'Dichte'],
+    ['Die Normalverteilung ist symmetrisch.', true, 'um μ'],
+    [T`Wegen der Symmetrie gilt \(F(z) = F(-z)\).`, false, T`richtig ist \(F(-z) = 1 - F(z)\)`]]],
+  ['Welche Aussagen zur Zinsberechnung stimmen?', [
+    ['Bei gleichem Zinssatz (p.a.) fällt der Zinsertrag bei vierteljährlicher Verzinsung niedriger aus als bei jährlicher Verzinsung.', false, 'höher (mehr Zinseszins)'],
+    ['Wählt man bei der unterjährigen Verzinsung die Zinszeiträume immer kürzer, erhält man im Grenzfall die stetige Verzinsung.', true, ''],
+    ['Um denselben Zinsertrag wie bei halbjährlicher exponentieller Verzinsung zu erzielen, muss bei monatlicher Verzinsung der Zinssatz niedriger gewählt werden.', true, 'öfter Zinseszins'],
+    ['Für Zeiträume über einem Jahr hat bei gleichem Zinssatz die einfache Verzinsung den größten Zinsertrag.', false, 'über einem Jahr ist die exponentielle (und stetige) höher']]],
+  ['Welche Aussagen über Funktionen stimmen?', [
+    ['Das Bild einer Funktion ist immer eine Teilmenge des Wertebereichs.', true, ''],
+    ['Jede Funktion hat genau einen Schnittpunkt mit der senkrechten Achse.', false, 'nur wenn 0 im Definitionsbereich liegt, z. B. nicht bei ln x'],
+    ['Die zweite Ableitung einer Funktion beschreibt die Krümmung.', true, ''],
+    ['Wo der Graph einer Funktion einen Knick hat, ist sie nicht differenzierbar.', true, 'z. B. |x| bei 0']]],
+  ['Welche Aussagen über die Kovarianz bzw. den Korrelationskoeffizienten stimmen?', [
+    ['Die Kovarianz ist ein Maß für die simultanen Abweichungen zweier Zufallsvariablen von ihren Erwartungswerten.', true, ''],
+    ['Ist der Korrelationskoeffizient genau +1 oder −1, so liegen die Punkte exakt auf einer Geraden.', true, ''],
+    ['Die Kovarianz nimmt nur positive Werte an.', false, 'sie kann negativ sein'],
+    ['Der Korrelationskoeffizient misst nur die lineare Abhängigkeit.', true, ''],
+    ['Den Korrelationskoeffizienten erhält man durch Division der Kovarianz durch die beiden Varianzen.', false, 'durch das Produkt der Standardabweichungen']]],
+  ['Welche Aussagen über Mittelwert, Varianz und Quantile sind wahr?', [
+    ['Wenn der Mittelwert der Gehälter einer Firma 5.000 € beträgt, verdienen 50 % der Mitarbeitenden mehr als 5.000 €.', false, 'das gilt für den Median, nicht den Mittelwert'],
+    ['Das Ergebnis der Varianz ist immer in (Einheit)².', true, ''],
+    ['Für die Stichprobe 1, 1, 1, 1, 2 sind der Median, das untere und das obere Quartil identisch.', true, 'alle = 1'],
+    ['Der Mittelwert und der Median sind immer identisch.', false, 'nur bei symmetrischen Daten']]],
+  ['Welche Aussagen über Erlös-, Kosten- und Gewinnfunktion sind richtig?', [
+    ['Im Betriebsoptimum sind die Grenzerlöse gleich den Grenzkosten.', false, 'das ist das Gewinnmaximum; im Betriebsoptimum gilt Durchschnittskosten = Grenzkosten'],
+    [T`Die Kostenfunktion \(K(x) = 0{,}2x^2 + 500.000\) hat ein Minimum bei \((0;\ 500.000)\).`, true, "K'(0) = 0, K'' > 0"],
+    ['Ab dem Break-Even Point kann eine Firma nur Gewinne erwirtschaften.', false, 'nach der Gewinngrenze wieder Verlust'],
+    [T`\(G(x) = E(x) - K(x)\)`, true, '']]],
+  ['Welche Aussagen über Funktionen einer unabhängigen Variablen sind wahr?', [
+    [T`\(f(x) = 3x + 10\) hat eine positive Steigung.`, true, ''],
+    [T`\(f(x) = x^2 + 1\) hat die Nullstellen \(x_1 = -1\) und \(x_2 = 1\).`, false, 'keine reellen Nullstellen'],
+    [T`\(f: \mathbb{R}^+ \to \mathbb{R}\), \(f(x) = \ln x\) hat eine Nullstelle bei \(x = 1\).`, true, 'ln 1 = 0'],
+    [T`\(f(x) = e^x\) hat ein Minimum bei \(x = 0\).`, false, 'streng monoton steigend']]],
+  [T`Ein Unternehmen besitzt die Gewinnfunktion \(G(x) = E(x) - K(x)\). Welche Aussagen sind wahr?`, [
+    [T`Wenn \(G'(x_0) = 0\) gilt, liegt bei \(x_0\) immer ein lokales Maximum oder Minimum vor.`, false, 'auch ein Sattelpunkt ist möglich'],
+    [T`Wenn \(G'(x_0) = 0\) und \(G''(x_0) > 0\), liegt bei \(x_0\) ein Gewinnmaximum vor.`, false, 'G″ > 0 → Minimum'],
+    ['Wenn die Gewinnfunktion im gesamten Intervall streng monoton wächst, liegt das Maximum am rechten Rand des Intervalls.', true, 'Randmaximum'],
+    [T`Wenn \(G'(x) > 0\) für alle \(x\) in einem Intervall gilt, steigt der Gewinn dort mit der Produktionsmenge.`, true, '']]],
+  ['Ein Kapital wird zu einem Zinssatz r p.a. angelegt. Welche Aussagen sind wahr?', [
+    ['Bei positiver Verzinsung ist der Barwert einer zukünftigen Zahlung kleiner als der Betrag der Zahlung selbst.', true, ''],
+    ['Bei exponentieller Verzinsung führt eine Verdopplung der Laufzeit t zu einer Verdopplung des Endkapitals.', false, T`\((1+r)^{2t} \neq 2(1+r)^t\)`],
+    ['Wenn der Zinssatz steigt, sinkt der Barwert einer festen zukünftigen Zahlung.', true, ''],
+    ['Bei positivem Zinssatz ist der Endwert einer Geldanlage nach t Jahren größer als das Anfangskapital.', true, '']]],
+  [T`Gegeben seien Beobachtungen \(x_1, \dots, x_n\). Welche Aussagen sind wahr?`, [
+    ['Wenn jede Beobachtung um eine Konstante c erhöht wird, ändert sich die Varianz.', false, 'Verschiebung ändert die Varianz nicht'],
+    ['Das arithmetische Mittel ist die Summe aller Beobachtungen geteilt durch deren Anzahl.', true, ''],
+    ['Wenn alle Beobachtungen denselben Wert haben, ist die Varianz gleich null.', true, ''],
+    ['Die Varianz misst die durchschnittliche quadratische Abweichung der Beobachtungen vom Mittelwert.', true, '']]],
+  [T`Eine Zufallsvariable \(X\) sei normalverteilt mit Erwartungswert \(\mu\) und Standardabweichung \(\sigma\). Welche Aussagen sind wahr?`, [
+    ['Die Wahrscheinlichkeit, dass X genau einen bestimmten Wert annimmt, ist größer als null.', false, 'P(X = a) = 0'],
+    ['Erwartungswert und Median sind bei einer Normalverteilung gleich.', true, 'Symmetrie'],
+    [T`Die Normalverteilung ist symmetrisch um ihren Erwartungswert \(\mu\).`, true, ''],
+    ['Wenn Z eine standardnormalverteilte Zufallsvariable ist, hat sie Erwartungswert null.', true, 'N(0; 1)']]]
+];
+G3('wfmulti', 'k-wf', 'Mehrfachauswahl (mehrere richtig)', () => {
+  const [q, st] = WFM[pickFresh('wfm', WFM.length)], sh = shuffle(st.map((_, i) => i));
+  return { q, fields: [{ type: 'multi', label: '', opts: sh.map(i => st[i][0]), ans: sh.map((i, j) => st[i][1] ? j : -1).filter(j => j >= 0) }],
+    sol: '<ul>' + sh.map(i => `<li>${st[i][1] ? '✓' : '✗'} ${st[i][0]}${st[i][2] ? ` <span class="muted">– ${st[i][2]}</span>` : ''}</li>`).join('') + '</ul>' };
+}, { mc: true, nv: WFM.length });
+GEN_BY_ID.wf.mcq = GEN_BY_ID.wfmulti.mcq = true; MCBANK.wf = WF; MCBANK.wfmulti = WFM;
+
+/* ================================================================ 1 Funktionen */
+/* Graph zur Funktion wählen */
+G3('graphwahl', 'f-elem', 'Graph zur Funktion wählen', () => {
+  const ty = pick(['abs', 'abs', 'lin', 'lin', 'quad']); let f, tex_, alts, QS = [0, 0, 1];
+  if (ty === 'abs') { const a = pick([-2, -1, 1, 2]), c = pick([0, 0, -1, 1]); f = x => Math.abs(x - a) + c; tex_ = T`|x ${sgK(-a)}|${c ? sgK(c) : ''}`; alts = [x => Math.abs(x + a) + c, x => -Math.abs(x - a) + c, x => Math.abs(x) + c - a, x => Math.abs(x - a) - c - 1, x => x - a + c]; }
+  else if (ty === 'lin') { const m = pick([-2, -1, -0.5, 0.5, 1, 2]), b = pick([-2, -1, 1, 2]); f = x => m * x + b; tex_ = T`${polyT([[m, 1], [b, 0]])}`; alts = [x => m * x - b, x => -m * x + b, x => b * x + m, x => -m * x - b, x => x / m + b]; }
+  else { const a = pick([-1, 1]), c = pick([-2, -1, 1, 2]), s = pick([0, 1, -1]); QS = [s, c, a]; f = x => a * (x - s) ** 2 + c; tex_ = s ? T`${a < 0 ? '-' : ''}(x ${sgK(-s)})^2 ${sgK(c)}` : T`${a < 0 ? '-' : ''}x^2 ${sgK(c)}`; alts = [x => -a * (x - s) ** 2 + c, x => a * (x + s) ** 2 - c, x => a * (x - s) ** 2 - c, x => a * (x + 1 - s) ** 2 + c, x => a * Math.abs(x - s) + c]; }
+  const ds = []; for (const g of shuffle(alts)) if (!sameFn(g, f) && !ds.some(h => sameFn(g, h)) && ds.length < 3) ds.push(g);
+  const P = g => plotSVG({ fns: [g], xr: [-3, 3], yr: [-3, 3], w: 160, h: 150 });
+  const fl = mc('', P(f), ds.map(P)); fl.graphs = true;
+  return { q: T`Gegeben sei die Funktion \(f(x) = ${tex_}\). Welcher der folgenden Graphen gehört zu dieser Funktion?`, fields: [fl],
+    sol: ty === 'abs' ? T`Betragsfunktion: Knick (Spitze) bei \(x\)-Wert, an dem der Betrag 0 wird; der Graph ist ein „V“, um \(c\) nach oben/unten verschoben. Kontrolle: \(f(0) = ${ntc(f(0))}\).` : ty === 'lin' ? T`Gerade: Achsenabschnitt \(f(0) = ${ntc(f(0))}\), Steigung \(${ntc(f(1) - f(0))}\) – prüfe beides am Graphen.` : T`Parabel: Scheitel bei \(x = ${QS[0]}\), \(y = ${QS[1]}\); ${QS[2] > 0 ? 'nach oben' : 'nach unten'} geöffnet.` };
+}, { mc: true, nv: 30 });
+/* Eigenschaften der Betragsfunktion */
+G3('betrag_eig', 'f-eig', 'Eigenschaften der Betragsfunktion', () => {
+  const a = pick([-3, -2, -1, 1, 2, 3, 4]), c = pick([0, 0, 0, 1, -2, 3]), neg = Math.random() < 0.3, swap = Math.random() < 0.5;
+  const inner = swap ? T`${a} - x` : T`x ${sgK(-a)}`, ft = T`${neg ? '-' : ''}|${inner}|${c ? sgK(c) : ''}`;
+  return {
+    q: T`Gegeben sei die Funktion \(f(x) = ${ft}\). Wähle die richtigen Eigenschaften aus.`,
+    fields: [fixMC('f ist …', ['nach unten beschränkt', 'nach oben beschränkt', 'nicht beschränkt'], neg ? 1 : 0), fixMC('f hat …', [T`ein globales Minimum bei \(x = ${a}\)`, T`ein globales Maximum bei \(x = ${a}\)`, 'kein Extremum'], neg ? 1 : 0), fixMC(T`Im Punkt \(x = ${a}\) ist f …`, ['stetig, aber nicht differenzierbar', 'stetig und differenzierbar', 'nicht stetig'], 0)],
+    sol: T`\(|${inner}| \ge 0\) mit Gleichheit bei \(x = ${a}\). ${neg ? T`Mit Minuszeichen ist der Graph ein umgedrehtes „V“: nach oben beschränkt durch \(${c}\), globales Maximum \((${a};\ ${c})\).` : T`Der Graph ist ein „V“: nach unten beschränkt durch \(${c}\), globales Minimum \((${a};\ ${c})\).`} An der Spitze hat der Graph einen Knick → stetig, aber nicht differenzierbar.`
+  };
+}, { nv: 12 });
+/* Kostenbegriffe */
+G3('kostenbegriffe', 'f-elem', 'Fixkosten, variable & durchschnittliche Kosten', () => {
+  const ex = Math.random() < 0.35, x = ex ? pick([50, 80, 100, 120, 150]) : R(10, 50);
+  let K, Kf, Kv, kt;
+  if (ex) { const a = R(5, 40) * 10, k = pick([0.01, 0.02, 0.03]), b = R(2, 20) * 50; K = y => a * Math.exp(k * y) + b; Kf = a + b; Kv = y => a * Math.exp(k * y) - a; kt = T`${a}\cdot e^{${ntc(k)}x} + ${b}`; }
+  else { const a = R(2, 120) / 10, b = R(-150, 50), c = R(50, 1000); K = y => a * y * y + b * y + c; Kf = c; Kv = y => a * y * y + b * y; kt = polyT([[a, 2], [b, 1], [c, 0]]); }
+  const w = pick(['fix', 'dvk', 'dtk', 'dfk']), lab = { fix: T`Fixkosten \(K_f =\)`, dvk: T`durchschnittliche variable Kosten \(k_v(${x}) =\)`, dtk: T`durchschnittliche Gesamtkosten \(k(${x}) =\)`, dfk: T`durchschnittliche Fixkosten \(k_f(${x}) =\)` }[w];
+  const ans = { fix: Kf, dvk: Kv(x) / x, dtk: K(x) / x, dfk: Kf / x }[w];
+  return {
+    q: T`Die Kostenfunktion lautet \(K(x) = ${kt}\), \(x \ge 0\). Bestimme ${w === 'fix' ? 'die Fixkosten' : `die ${lab.replace(/ \\\(.*$/, '')} bei einer Produktion von \\(x = ${x}\\)`}.`,
+    fields: [num(lab, ans, 2)],
+    sol: T`Fixkosten \(K_f = K(0) = ${ntc(Kf)}\)${ex ? ' (Achtung: bei der e-Funktion ist \\(e^0 = 1\\), also gehört \\(a\\) mit zu den Fixkosten)' : ''}. Variable Kosten \(K_v(x) = K(x) - K_f\).<br>
+\(k_v = \frac{K_v(x)}{x}\), \(k = \frac{K(x)}{x}\), \(k_f = \frac{K_f}{x}\). Hier: \(${ntc(ans, 4)}\).`
+  };
+}, { nv: 8 });
+/* Gewinnfunktion aufstellen */
+G3('gewinnaufstellen', 'f-elem', 'Gewinnfunktion aufstellen', () => {
+  const kon = Math.random() < 0.4, al = kon ? R(10, 30) * 10 : R(15, 40) * 10, be = kon ? 0 : R(1, 8), a = R(2, 12), b = R(-280, -50), c = R(100, 1000);
+  const g2 = -(be + a), g1 = al - b, g0 = -c;
+  return {
+    q: T`Ein Unternehmen erhält je Einheit einen Preis ${kon ? T`von \(p = ${al}\,€\), unabhängig von der Menge` : T`\(p(x) = ${al} - ${be}x\), abhängig von der verkauften Menge`}. Die Kostenfunktion lautet \(K(x) = ${polyT([[a, 2], [b, 1], [c, 0]])}\). Gib die Gewinnfunktion \(G(x) = a\,x^2 + b\,x + c\) an.`,
+    fields: [num(T`Koeffizient bei \(x^2\):`, g2, 0), num(T`Koeffizient bei \(x\):`, g1, 0), num('Konstante:', g0, 0)],
+    sol: T`\(E(x) = p\cdot x = ${polyT([[-be, 2], [al, 1]])}\); \(G(x) = E(x) - K(x) = ${polyT([[g2, 2], [g1, 1], [g0, 0]])}\). Achtung beim Minus vor der Klammer: alle Vorzeichen der Kosten drehen sich um.`
+  };
+}, { nv: 3 });
+/* Schluss aus der zweiten Ableitung */
+G3('f2schluss', 'f-ext', 'Extremstellen mit der 2. Ableitung beurteilen', () => {
+  let x1 = R(-3, 2), x2 = x1 + R(1, 4); const kind = pick(['lin', 'lin', 'exp']);
+  let f2, tx;
+  if (kind === 'lin') { const r = pick([x1, x2, x1 - 1, x2 + 1, (x1 + x2) / 2]), d = pick([-3, -2, -1, 1, 2, 3]); f2 = x => d * (x - r); tx = polyT([[-d * r, 0], [d, 1]]); }
+  else { const z = pick([x1, x2]), o = z === x1 ? x2 : x1, s = pick([-1, 1]); f2 = x => s * Math.exp(x) * x * (x - z) * (x - o + 0.5); tx = T`e^x\cdot(${polyT([[s, 3], [-s * (z + o - 0.5), 2], [s * z * (o - 0.5), 1]])})`; }
+  const cls = v => Math.abs(v) < 1e-9 ? 2 : v > 0 ? 0 : 1, O = ['Minimum', 'Maximum', 'keine Aussage möglich'];
+  return {
+    q: T`Bei einer Funktion wurden mit der notwendigen Bedingung (erste Ableitung) die Kandidaten \(x_1 = ${ntc(x1)}\) und \(x_2 = ${ntc(x2)}\) ermittelt. Die zweite Ableitung lautet \(f''(x) = ${tx}\). Welche Aussage kannst du ohne weitere Untersuchung treffen?`,
+    fields: [fixMC(T`\(x_1\):`, O, cls(f2(x1))), fixMC(T`\(x_2\):`, O, cls(f2(x2)))],
+    sol: T`\(f''(${ntc(x1)}) = ${ntc(f2(x1), 3)}\) → ${O[cls(f2(x1))]}; \(f''(${ntc(x2)}) = ${ntc(f2(x2), 3)}\) → ${O[cls(f2(x2))]}.<br>\(f'' > 0\): Minimum, \(f'' < 0\): Maximum, \(f'' = 0\): mit der 2. Ableitung keine Aussage (höhere Ableitungen oder Vorzeichenwechsel prüfen).`
+  };
+}, { nv: 10 });
+/* Was liegt vor? (Vorzeichen der Ableitungen) */
+const AINFO = [[0, -1, 1, 2, 'Es handelt sich um ein lokales Maximum.'], [0, -1, 0, 2, 'Es handelt sich um ein lokales Maximum.'], [0, 1, -1, 3, 'Es handelt sich um ein lokales Minimum.'], [0, 0, -1, 0, 'Es handelt sich um einen Sattelpunkt.'], [0, 0, 1, 0, 'Es handelt sich um einen Sattelpunkt.'],
+  [1, 0, -1, 1, 'Es handelt sich um eine Wendestelle, aber keinen Sattelpunkt.'], [-1, 0, 1, 1, 'Es handelt sich um eine Wendestelle, aber keinen Sattelpunkt.'], [0, 0, 0, 4, 'Nichts (ohne höhere Ableitungen keine Aussage).']];
+G3('ableit_info', 'f-ext', 'Sattelpunkt, Wendestelle oder Extremum?', () => {
+  const [d1, d2, d3, ans] = pick(AINFO), w = v => v === 0 ? 'ist Null' : v > 0 ? 'ist positiv' : 'ist negativ', fv = pick(['positiv', 'negativ']);
+  const O = ['Es handelt sich um einen Sattelpunkt.', 'Es handelt sich um eine Wendestelle, aber keinen Sattelpunkt.', 'Es handelt sich um ein lokales Maximum.', 'Es handelt sich um ein lokales Minimum.', 'Nichts.'];
+  const map = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4 };
+  return {
+    q: T`Am Punkt \(x_1\) hat eine Funktion folgende Eigenschaften:<ul><li>Der Funktionswert \(f(x_1)\) ist ${fv}</li><li>Die erste Ableitung \(f'(x_1)\) ${w(d1)}</li><li>Die zweite Ableitung \(f''(x_1)\) ${w(d2)}</li><li>Die dritte Ableitung \(f'''(x_1)\) ${w(d3)}</li></ul>Was kannst du daraus schließen?`,
+    fields: [fixMC('', O, map[ans])],
+    sol: T`Der Funktionswert ist egal. Regeln: \(f' = 0, f'' < 0\) → Max; \(f' = 0, f'' > 0\) → Min; \(f' = 0, f'' = 0, f''' \neq 0\) → Sattelpunkt; \(f' \neq 0, f'' = 0, f''' \neq 0\) → Wendestelle ohne Sattel; alles 0 → ohne weitere Ableitungen keine Aussage.`
+  };
+}, { mc: true, nv: AINFO.length });
+/* Ableitung auswählen (typische Fehler als Ablenker) */
+G3('ablwahl', 'f-abl', 'Richtige Ableitung auswählen', () => {
+  const ty = R(0, 6); let ft, r, w;
+  const F = s => T`\(f'(x) = ${s}\)`;
+  if (ty === 0) { const a = R(2, 5), n = R(4, 8), b = R(2, 6), m = R(2, 3), c = R(2, 9); ft = T`${a}x^{${n}} - ${b}x^{${m}} + ${c}`; r = F(T`${a * n}x^{${n - 1}} - ${b * m}x${m - 1 > 1 ? `^{${m - 1}}` : ''}`); w = [F(T`${a * n}x^{${n - 1}} - ${b * m}x${m - 1 > 1 ? `^{${m - 1}}` : ''} + ${c}`), F(T`${a + n}x^{${n - 1}} - ${b + m}x${m - 1 > 1 ? `^{${m - 1}}` : ''}`), F(T`${a + n}x^{${n - 1}} - ${b + m}x${m - 1 > 1 ? `^{${m - 1}}` : ''} + ${c}`)]; }
+  else if (ty === 1) { const a = pick([-3, -2, 2, 3, 4]), b = pick([-2, 1, 2, 3]); const e = T`e^{${polyT([[a, 1], [b, 0]])}}`; ft = e; r = F(T`${a}${e}`); w = [F(e), F(T`${a}x\,${e}`), F(T`(${polyT([[a, 1], [b, 0]])})\,${e}`)]; }
+  else if (ty === 2) { const a = R(2, 5), b = R(1, 9), n = R(4, 9); const inn = T`(${a}x + ${b})`; ft = T`${inn}^{${n}}`; r = F(T`${a * n}\,${inn}^{${n - 1}}`); w = [F(T`${n}\,${inn}^{${n - 1}}`), F(T`${a * n}x\,${inn}^{${n - 1}}`), F(T`${a * (n - 1)}\,${inn}^{${n - 1}}`)]; }
+  else if (ty === 3) { const c = R(1, 5); ft = T`\ln(x^2 + ${c})`; r = F(T`\frac{2x}{x^2 + ${c}}`); w = [F(T`\frac{1}{x^2 + ${c}}`), F(T`2x\cdot\ln(x^2 + ${c})`), F(T`\frac{2}{x + ${c}}`)]; }
+  else if (ty === 4) { const a = R(1, 4); ft = T`(x + ${a})\,e^x`; r = F(T`(x + ${a + 1})\,e^x`); w = [F(T`e^x`), F(T`(x + ${a})\,e^x`), F(T`x\,e^{x}`)]; }
+  else if (ty === 5) { ft = T`x\cdot\ln(x)`; r = F(T`\ln(x) + 1`); w = [F(T`\frac{1}{x}`), F(T`\ln(x)`), F(T`\ln(x) + x`)]; }
+  else { const a = R(1, 4); ft = T`\ln(x) + (x - ${a})^2`; r = F(T`\frac{1}{x} + 2(x - ${a})`); w = [F(T`\frac{1}{\ln(x)} - ${2 * a}x`), F(T`\ln(x) + 2(x - ${a})`), F(T`\frac{1}{x} - ${2 * a}x`)]; }
+  const hint = ['Potenzregel: Exponent nach vorne multiplizieren, Exponent um 1 verringern; Konstanten fallen weg.', 'Kettenregel: innere Ableitung als Faktor davor, der Exponent der e-Funktion bleibt.', 'Kettenregel: äußere Ableitung mal innere Ableitung (die Zahl vor dem x).', 'Kettenregel: (ln u)′ = u′/u.', 'Produktregel: (u·v)′ = u′v + uv′ mit u = x + a, v = eˣ.', 'Produktregel: 1·ln x + x·(1/x).', 'Summenregel; (ln x)′ = 1/x, Kettenregel für das Quadrat.'][ty];
+  return { q: T`Die Ableitung der Funktion \(f(x) = ${ft}\) ist gegeben durch:`, fields: [mc('', r, w)], sol: hint };
+}, { mc: true, nv: 30 });
+/* Produktionsfunktion */
+G3('prodfkt', 'f-ext', 'Produktionsfunktion: Ertrag, Grenz- & Durchschnittsertrag', () => {
+  const a = pick([0.1, 0.2, 0.05]), xw = pick([10, 15, 20, 25]), b = rnd(3 * a * xw, 4), c = R(10, 60), xd = 1.5 * xw;
+  const f = x => -a * x ** 3 + b * x * x + c * x, xs = (2 * b + Math.sqrt(4 * b * b + 12 * a * c)) / (6 * a);
+  const X = Math.random() < 0.5 ? Math.max(Math.ceil(xd / 5) * 5 + 5, Math.floor(xs * 0.92 / 5) * 5) : Math.ceil(xs * 1.15 / 5) * 5, rand = xs > X, xe = rand ? X : xs;
+  return {
+    q: T`Gegeben ist die Produktionsfunktion (\(x\) = Input, \(f(x)\) = Output) \(f(x) = ${polyT([[-a, 3], [b, 2], [c, 1]])}\) für \(0 \le x \le ${X}\). Bestimme<br>a) den Input \(x_E\) und den maximalen Output (Ertragsmaximum) im Inputbereich,<br>b) den Input \(x_1\), bei dem die Grenzproduktivität \(f'(x)\) maximal ist,<br>c) den Input \(x_2\), bei dem der Durchschnittsertrag \(f(x)/x\) maximal ist,<br>d) den Input \(x_3 > 0\), bei dem Grenzproduktivität und Durchschnittsertrag gleich sind.`,
+    fields: [num(T`\(x_E =\)`, xe, 2), num(T`\(f(x_E) =\)`, f(xe), 2), num(T`\(x_1 =\)`, xw, 2), num(T`\(x_2 =\)`, xd, 2), num(T`\(x_3 =\)`, xd, 2)],
+    sol: T`a) \(f'(x) = ${polyT([[-3 * a, 2], [2 * b, 1], [c, 0]])} = 0\) → \(x = ${ntc(xs, 2)}\). ${rand ? T`Das liegt <b>außerhalb</b> von \([0;\ ${X}]\); \(f\) steigt dort überall → Randmaximum bei \(x_E = ${X}\)` : T`Im Bereich, \(f'' < 0\) → Maximum`}, \(f(x_E) = ${ntc(f(xe), 2)}\).<br>
+b) \(f''(x) = ${polyT([[-6 * a, 1], [2 * b, 0]])} = 0\) → \(x_1 = ${xw}\) (Wendepunkt; \(f''' < 0\) → Maximum von \(f'\)).<br>
+c) \(\frac{f(x)}{x} = ${polyT([[-a, 2], [b, 1], [c, 0]])}\), Ableitung \(${polyT([[-2 * a, 1], [b, 0]])} = 0\) → \(x_2 = ${xd}\).<br>
+d) \(f'(x) = \frac{f(x)}{x}\) ⇔ \(${polyT([[-2 * a, 2], [b, 1]])} = 0\) ⇔ \(x(${polyT([[-2 * a, 1], [b, 0]])}) = 0\) → \(x = 0\) (ausgeschlossen) oder \(x_3 = ${xd}\) – genau im Maximum des Durchschnittsertrags.`,
+    steps: [S('Ertragsmaximum', "f'(x) = 0 lösen, Intervallgrenzen prüfen", [num(T`\(x_E =\)`, xe, 2), num(T`\(f(x_E) =\)`, f(xe), 2)], 'Liegt die Lösung außerhalb des Bereichs, ist das Maximum am Rand'), S('Maximale Grenzproduktivität', "f''(x) = 0", [num(T`\(x_1 =\)`, xw, 2)], 'Wendepunkt von f'),
+      S('Maximaler Durchschnittsertrag', T`\left(\frac{f(x)}{x}\right)' = 0`, [num(T`\(x_2 =\)`, xd, 2)], 'Erst durch x kürzen, dann ableiten'), S('Grenz- = Durchschnittsertrag', T`f'(x) = \frac{f(x)}{x}`, [num(T`\(x_3 =\)`, xd, 2)], 'x ausklammern')]
+  };
+}, { st: true, nv: 6 });
+/* Kurvendiskussion mit ln */
+G3('kd_lnx', 'f-ext', 'Extremum von a·ln(x)/xᵏ', () => {
+  const a = pick([-10, -5, -2, 2, 3, 5, 10]), k = pick([1, 1, 2]), x0 = Math.exp(1 / k), y0 = a / (k * Math.E), O = ['lokales Maximum', 'lokales Minimum', 'keine Extremstelle'];
+  return {
+    q: T`Gegeben ist \(f(x) = \frac{${a}\,\ln x}{${k === 1 ? 'x' : 'x^2'}}\), \(x > 0\). Bestimme den Kandidaten für eine Extremstelle (4 Nachkommastellen), den Funktionswert und die Art.`,
+    fields: [num(T`\(x_0 =\)`, x0, 4), num(T`\(f(x_0) =\)`, y0, 4), fixMC('Art:', O, a > 0 ? 0 : 1)],
+    sol: T`Quotientenregel: \(f'(x) = \frac{${a}\,(1 - ${k === 1 ? '' : '2'}\ln x)}{x^{${k + 1}}} = 0\) ⇔ \(\ln x = ${k === 1 ? '1' : '\\tfrac12'}\) ⇔ \(x_0 = ${k === 1 ? 'e' : '\\sqrt{e}'} = ${ntc(x0, 4)}\).<br>\(f''(x_0) = -\frac{${a}\cdot ${k}}{x_0^{${k + 2}}}\) hat das Vorzeichen von \(${-a}\) → ${O[a > 0 ? 0 : 1]}; \(f(x_0) = \frac{${a}}{${k === 1 ? '' : '2'}e} = ${ntc(y0, 4)}\).`,
+    steps: [S('Ableitung', T`\left(\frac{u}{v}\right)' = \frac{u'v - uv'}{v^2}`, [num(T`\(x_0 =\)`, x0, 4)], "Zähler von f' gleich 0 setzen"), S('Art & Wert', "Vorzeichen von f''(x₀)", [num(T`\(f(x_0) =\)`, y0, 4), fixMC('Art:', O, a > 0 ? 0 : 1)], '')]
+  };
+}, { st: true, nv: 7 });
+/* Textaufgaben → lineare Gleichung */
+G3('textgl', 'g-grund', 'Textaufgabe → Gleichung', () => {
+  const ty = R(0, 2);
+  if (ty === 0) { const Rh = pick([35, 36, 38, 40]), W = Rh + R(3, 12), fa = pick([1.5, 2]), w = R(140, 300) / 10, P = rnd(w * (Rh + fa * (W - Rh)), 2);
+    return { q: T`Herr Z. arbeitet regulär ${Rh} Stunden pro Woche. Für Überstunden erhält er den ${fa === 2 ? 'doppelten' : '1,5-fachen'} Lohn. Vergangene Woche hat er ${W} Stunden gearbeitet und dafür ${fmtc(P, 2)} € erhalten. Wie hoch ist sein regulärer Stundenlohn?`, fields: [num('Stundenlohn =', w, 2, '€')],
+      sol: T`\(${Rh}\,w + ${fmtc(fa, 1)}\cdot ${W - Rh}\,w = ${fmtc(P, 2)}\) ⇔ \(${fmtc(Rh + fa * (W - Rh), 1)}\,w = ${fmtc(P, 2)}\) ⇔ \(w = ${ntc(w, 2)}\,€\).` }; }
+  if (ty === 1) { const n = R(30, 60), k = R(5, 15), s = pick([10, 15, 20, 25]), p = R(25, 60) / 100, P = rnd(p * ((n - k) + k * (1 + s / 100)), 2);
+    return { q: T`Ein Bäcker verkauft Brötchen unter der Woche zu einem festen Preis. Am Sonntag kosten sie wegen eines Zuschlags ${s} % mehr. Eine Kundin kauft in einer Woche ${n} Brötchen, davon ${k} am Sonntag, und zahlt insgesamt ${fmtc(P, 2)} €. Wie viel kostet ein Brötchen unter der Woche?`, fields: [num('Preis =', p, 2, '€')],
+      sol: T`\(${n - k}\,p + ${k}\cdot ${ntc(1 + s / 100, 2)}\,p = ${fmtc(P, 2)}\) ⇔ \(${ntc(n - k + k * (1 + s / 100), 2)}\,p = ${fmtc(P, 2)}\) ⇔ \(p = ${ntc(p, 2)}\,€\).` }; }
+  const S0 = R(40, 160) * 100, d = pick([50, 75, 100, 150]), n = R(6, 15), T_ = S0 + d * R(n + 2, n + 15);
+  return { q: T`Der DAX steht heute bei ${fmtc(S0, 0)} Punkten. Jede Woche fällt er um ${d} Punkte oder steigt um ${d} Punkte. a) Wie lauten der maximale und der minimale Indexstand nach ${n} Wochen? b) Nach wie vielen Wochen kann der DAX frühestens bei ${fmtc(T_, 0)} Punkten sein?`,
+    fields: [num('maximaler Stand =', S0 + n * d, 0), num('minimaler Stand =', S0 - n * d, 0), num('Wochen =', Math.ceil((T_ - S0) / d), 0)],
+    sol: T`Max: jede Woche Anstieg: \(${fmtc(S0, 0)} + ${n}\cdot ${d}\); Min: jede Woche Rückgang. Frühestens: \(\frac{${fmtc(T_ - S0, 0)}}{${d}} = ${ntc((T_ - S0) / d, 2)}\) → aufrunden auf ${Math.ceil((T_ - S0) / d)} Wochen.` };
+}, { nv: 3 });
+/* Paarmengen: Funktion oder nicht? */
+G3('paarmenge', 'f-elem', 'Ist das eine Funktion? (Paarmengen)', () => {
+  const xs = shuffle([1, 2, 3, 4, 5, 6]).slice(0, 4).sort((a, b) => a - b), fn = Math.random() < 0.5;
+  let P = xs.map(x => [x, R(-5, 9)]); if (Math.random() < 0.3) P = P.map(([x]) => [x, P[0][1]]);
+  if (!fn) { const i = R(0, 3), j = (i + R(1, 3)) % 4; P[j] = [P[i][0], P[i][1] + R(1, 4)]; }
+  const isF = P.every(p => P.filter(q => q[0] === p[0]).every(q => q[1] === p[1]));
+  return { q: T`Stellt die Paarmenge \(\{${P.map(([x, y]) => `(${x};\\ ${y})`).join(',\\ ')}\}\) eine Funktion dar? (erster Wert \(x\), zweiter Wert \(y\))`, fields: [fixMC('', ['ja, Funktion', 'nein, keine Funktion'], isF ? 0 : 1)],
+    sol: 'Eine Funktion ordnet jedem x-Wert <b>genau einen</b> y-Wert zu. Gleiche y-Werte für verschiedene x sind erlaubt, ein x mit zwei verschiedenen y-Werten nicht.' };
+}, { mc: true, nv: 6 });
+/* Nullstellen mit e-Funktion */
+G3('expnull', 'f-elem', 'Nullstellen mit e-Funktion', () => {
+  const ty = R(0, 2), k = R(2, 9);
+  if (ty === 0) { const a = pick(['\\tfrac12', '2', '3']); return { q: T`Bestimme alle Nullstellen von \(f(x) = ${a}\,(e^x - e^{-x})\).`, fields: [num(T`\(x_0 =\)`, 0, 2)], sol: T`\(e^x = e^{-x}\) ⇔ \(x = -x\) ⇔ \(x = 0\). Der Faktor davor spielt keine Rolle.` }; }
+  if (ty === 1) return { q: T`Bestimme die Nullstelle von \(f(x) = e^{2x} - ${k}\,e^x\) (4 Nachkommastellen).`, fields: [num(T`\(x_0 =\)`, Math.log(k), 4)], sol: T`\(e^x(e^x - ${k}) = 0\); \(e^x > 0\), also \(e^x = ${k}\) ⇔ \(x = \ln ${k} = ${ntc(Math.log(k), 4)}\).` };
+  const a = R(2, 6), c = a * k; return { q: T`Bestimme die Nullstelle von \(f(x) = ${a}\,e^{x} - ${c}\) (4 Nachkommastellen).`, fields: [num(T`\(x_0 =\)`, Math.log(k), 4)], sol: T`\(e^x = \frac{${c}}{${a}} = ${k}\) ⇔ \(x = \ln ${k} = ${ntc(Math.log(k), 4)}\).` };
+}, { nv: 3 });
+
+/* ================================================================ 2 Finanzmathematik */
+G3('anfangsguthaben', 'z-rente', 'Anfangsguthaben aus Endstand & Sparraten', () => {
+  const r = R(150, 400) / 10000, Rr = R(50, 120) * 10, n = R(4, 12), vor = Math.random() < 0.7, K0 = R(50, 300) * 100, q = 1 + r;
+  const EWF = (q ** n - 1) / r * (vor ? q : 1), Kn = rnd(K0 * q ** n + Rr * EWF, 0), k0 = (Kn - Rr * EWF) / q ** n;
+  return {
+    q: T`Auf ein Konto mit jährlicher exponentieller Verzinsung (\(${ptc(r)}\) p.a.) wird ${vor ? 'zu Beginn' : 'am Ende'} jedes Jahres ein Betrag von ${fmtc(Rr, 0)} € eingezahlt. Nach ${n} Jahren beträgt der Kontostand ${fmtc(Kn, 0)} €. Welcher Betrag war zu Beginn der Einzahlungen bereits auf dem Konto?`,
+    fields: [num(T`\(K_0 =\)`, k0, 2, '€')],
+    sol: T`\(K_n = K_0\,q^n + R\cdot ${vor ? 'q\\cdot' : ''}\frac{q^n - 1}{q - 1}\) mit \(q = ${ntc(q, 4)}\).<br>Rentenendwert: \(${fmtc(Rr, 0)}\cdot ${vor ? ntc(q, 4) + '\\cdot' : ''}\frac{${ntc(q, 4)}^{${n}} - 1}{${ntc(r, 4)}} = ${ntc(Rr * EWF, 2)}\)<br>\(K_0 = \frac{${fmtc(Kn, 0)} - ${ntc(Rr * EWF, 2)}}{${ntc(q, 4)}^{${n}}} = ${ntc(k0, 2)}\,€\)`,
+    steps: [S('Endwert der Einzahlungen', vor ? T`R\cdot q\cdot\frac{q^n - 1}{q - 1}` : T`R\cdot\frac{q^n - 1}{q - 1}`, [num('Rentenendwert =', Rr * EWF, 2, '€')], vor ? 'vorschüssig: zusätzlicher Faktor q' : ''), S('Anfangsguthaben', T`K_0 = \frac{K_n - \text{Rentenendwert}}{q^n}`, [num(T`\(K_0 =\)`, k0, 2, '€')], '')]
+  };
+}, { st: true, nv: 2 });
+G3('auszahlplan', 'z-rente', 'Kontostand bei laufenden Auszahlungen', () => {
+  const K0 = R(5, 30) * 10000, r = R(20, 60) / 1000, Rr = R(2, 12) * 100, n = R(3, 12), i = r / 12, q = 1 + i, N = 12 * n, K = K0 * q ** N - Rr * (q ** N - 1) / i;
+  return {
+    q: T`Ein Konto mit monatlicher exponentieller Verzinsung (\(${ptc(r, 1)}\) p.a.) zahlt von einem Anfangsguthaben von ${fmtc(K0, 0)} € monatlich ${fmtc(Rr, 0)} € nachschüssig aus. Bestimme den Kontostand nach ${n} Jahren.`,
+    fields: [num(T`\(K_{${n}} =\)`, K, 2, '€')],
+    sol: T`\(q = 1 + \frac{${ntc(r, 3)}}{12} = ${ntc(q, 6)}\), \(N = ${N}\) Monate.<br>\(K = ${fmtc(K0, 0)}\cdot q^{${N}} - ${fmtc(Rr, 0)}\cdot\frac{q^{${N}} - 1}{q - 1} = ${ntc(K0 * q ** N, 2)} - ${ntc(Rr * (q ** N - 1) / i, 2)} = ${ntc(K, 2)}\,€\)`,
+    steps: [S('Monatszins', 'q = 1 + r/12, N = 12·n', [num('q =', q, 6)], ''), S('Guthaben aufzinsen', T`K_0\cdot q^N`, [num('aufgezinstes Guthaben =', K0 * q ** N, 2, '€')], ''), S('Auszahlungen abziehen', T`R\cdot\frac{q^N - 1}{q - 1}`, [num(T`\(K_{${n}} =\)`, K, 2, '€')], 'nachschüssig: ohne Faktor q')]
+  };
+}, { st: true, nv: 2 });
+G3('sparplan_unter', 'z-rente', 'Sparplan/Darlehen unterjährig (vor- & nachschüssig)', () => {
+  const ty = R(0, 2), m = pick([2, 4, 12]), per = { 2: 'halben Jahres', 4: 'Quartals', 12: 'Monats' }[m], adj = { 2: 'halbjährlicher', 4: 'vierteljährlicher', 12: 'monatlicher' }[m];
+  const r = R(15, 60) / 1000, i = r / m, q = 1 + i;
+  if (ty === 0) { const X = R(4, 30) * 10, n = R(3, 8), N = m * n, E = X * q * (q ** N - 1) / i;
+    return { q: T`Ein Investor zahlt zu Beginn jedes ${per} ${fmtc(X, 0)} € in einen Sparplan ein (\(${ptc(r, 1)}\) p.a., ${adj} Zinsgutschrift). Welchen Endwert hat er nach ${n} Jahren?`, fields: [num('Endwert =', E, 2, '€')],
+      sol: T`\(q = 1 + \frac{${ntc(r, 3)}}{${m}}\), \(N = ${N}\): \(E = X\cdot q\cdot\frac{q^N - 1}{q - 1} = ${ntc(E, 2)}\,€\) (vorschüssig → Faktor \(q\)).` }; }
+  if (ty === 1) { const Z = R(2, 10) * 10000, n = m === 12 ? R(3, 8) : R(10, 27) / (m === 4 ? 4 : 2), N = Math.round(m * n), X = Z * i / (q * (q ** N - 1));
+    return { q: T`Herrn Sparstrumpfs Bruder möchte auf einem Konto mit ${adj} exponentieller Verzinsung (\(${ptc(r, 1)}\) p.a.) am Anfang jedes ${per} einen festen Betrag \(X\) einzahlen. Wie groß muss \(X\) sein, damit nach ${fmtc(n, 2)} Jahren ${fmtc(Z, 0)} € auf dem Konto sind?`, fields: [num(T`\(X =\)`, X, 2, '€')],
+      sol: T`\(N = ${m}\cdot ${fmtc(n, 2)} = ${N}\) Zahlungen, \(q = ${ntc(q, 6)}\). \(X = \frac{${fmtc(Z, 0)}\cdot(q - 1)}{q\,(q^{${N}} - 1)} = ${ntc(X, 2)}\,€\).` }; }
+  const D = R(5, 30) * 10000, n = R(3, 10), N = 12 * n, i2 = r / 12, q2 = 1 + i2, X = D * q2 ** N * i2 / (q2 ** N - 1);
+  return { q: T`Ein Darlehen über ${fmtc(D, 0)} € (monatliche exponentielle Verzinsung, \(${ptc(r, 1)}\) p.a.) soll mit konstanten Zahlungen \(X\) am Ende jedes Monats in ${n} Jahren zurückgezahlt werden. Wie groß ist \(X\)?`, fields: [num(T`\(X =\)`, X, 2, '€')],
+    sol: T`\(q = 1 + \frac{${ntc(r, 3)}}{12} = ${ntc(q2, 6)}\), \(N = ${N}\): \(X = D\cdot\frac{q^N(q - 1)}{q^N - 1} = ${ntc(X, 2)}\,€\).` };
+}, { nv: 9 });
+G3('ewfwahl', 'z-rente', 'Richtigen Rentenendwertfaktor wählen', () => {
+  const m = pick([1, 2, 4, 12]), vor = Math.random() < 0.6, per = { 1: 'Jahres', 2: 'halben Jahres', 4: 'Quartals', 12: 'Monats' }[m], gut = { 1: 'jährlicher', 2: 'halbjährlicher', 4: 'vierteljährlicher', 12: 'monatlicher' }[m];
+  const qq = m === 1 ? '(1 + r)' : `\\left(1 + \\tfrac{r}{${m}}\\right)`, ii = m === 1 ? 'r' : `\\tfrac{r}{${m}}`, NN = m === 1 ? 'N' : `${m}N`;
+  const E = (pre, exp_, den) => T`\(EWF = ${pre}\frac{${qq}^{${exp_}} - 1}{${den}}\)`;
+  const r_ = E(vor ? qq + '\\cdot' : '', NN, ii), w = [E(vor ? '' : qq + '\\cdot', NN, ii), E(vor ? qq + '\\cdot' : '', NN, 'r'), E(vor ? qq + '\\cdot' : '', 'N', ii)];
+  if (m === 1) w[1] = E(vor ? qq + '\\cdot' : '', 'N', 'N'), w[2] = E(vor ? '' : qq + '\\cdot', 'N+1', 'r');
+  return { q: T`Ein Investor zahlt ${vor ? 'zu Beginn' : 'am Ende'} jedes ${per} einen Betrag \(X\) in einen Sparplan ein (\(r = p\,\%\) p.a., ${gut} Zinsgutschrift). Welchen Rentenendwertfaktor brauchst du für den Endwert nach \(N\) Jahren?`, fields: [mc('', r_, w)],
+    sol: T`Periodenzins \(${ii}\), Anzahl Zahlungen \(${NN}\); ${vor ? 'vorschüssig → zusätzlicher Faktor \\(q\\)' : 'nachschüssig → ohne zusätzlichen Faktor'}.` };
+}, { mc: true, nv: 8 });
+G3('gesamtaend', 'z-meth', 'Gesamtänderung über mehrere Jahre', () => {
+  const up = Math.random() < 0.5, p = R(2, 15), n = R(2, 6), tot = (Math.pow(1 + (up ? p : -p) / 100, n) - 1) * 100;
+  return { q: T`${up ? 'Die Energiekosten eines Unternehmens sind' : 'Der Gewinn einer Unternehmerin ist'} in den letzten ${n} Jahren jeweils um ${p} % gegenüber dem Vorjahr ${up ? 'gestiegen' : 'zurückgegangen'}. Um wie viel Prozent ${up ? 'sind die Kosten' : 'ist der Gewinn'} insgesamt ${up ? 'gestiegen' : 'zurückgegangen'}?`,
+    fields: [num(up ? 'Anstieg insgesamt =' : 'Rückgang insgesamt =', Math.abs(tot), 2, '%')],
+    sol: T`Faktoren multiplizieren, nicht Prozente addieren: \(${ntc(1 + (up ? p : -p) / 100, 2)}^{${n}} = ${ntc(1 + tot / 100, 4)}\) → ${up ? '+' : '−'}${ntc(Math.abs(tot), 2)} %.` };
+}, { nv: 3 });
+G3('vervielfachung', 'z-meth', 'Verdopplung, Verdreifachung, Halbierung', () => {
+  const ty = R(0, 2);
+  if (ty === 0) { const k = pick([2, 3]), n = R(8, 20), m = pick([1, 1, 12, 4]), r = m * (k ** (1 / (m * n)) - 1);
+    const f = num(T`\(r =\)`, r, 4, ''); f.fmt = 'dez';
+    return { q: T`Bei welchem Zinssatz \(r\) ${k === 2 ? 'verdoppelt' : 'verdreifacht'} sich ein Kapital ${m === 1 ? 'bei jährlicher' : m === 12 ? 'bei monatlicher' : 'bei vierteljährlicher'} exponentieller Verzinsung in ${n} Jahren?`, fields: [f],
+      sol: T`\(\left(1 + \frac{r}{${m}}\right)^{${m * n}} = ${k}\) ⇔ \(r = ${m === 1 ? '' : m + '\\cdot'}\left(\sqrt[${m * n}]{${k}} - 1\right) = ${ntc(r, 4)}\)` }; }
+  if (ty === 1) { const r = R(100, 900) / 10000, t = Math.log(2) / Math.log(1 + r);
+    return { q: T`Nach welcher Zeit (in Jahren, 4 Nachkommastellen) verdoppelt sich ein Kapital bei exponentieller Verzinsung mit \(${ptc(r)}\) p.a.?`, fields: [num(T`\(t =\)`, t, 4, 'Jahre')], sol: T`\((1 + r)^t = 2\) ⇔ \(t = \frac{\ln 2}{\ln ${ntc(1 + r, 4)}} = ${ntc(t, 4)}\)` }; }
+  const p = R(3, 15), t = Math.log(0.5) / Math.log(1 - p / 100);
+  return { q: T`Das Vermögen eines Kunden geht jedes Jahr um ${p} % zurück. Wie lange dauert es, bis es auf die Hälfte geschrumpft ist?`, fields: [num(T`\(t =\)`, t, 2, 'Jahre')], sol: T`\(${ntc(1 - p / 100, 2)}^t = 0{,}5\) ⇔ \(t = \frac{\ln 0{,}5}{\ln ${ntc(1 - p / 100, 2)}} = ${ntc(t, 2)}\)` };
+}, { nv: 6 });
+G3('kaufleasing', 'z-bw', 'Kauf oder Leasing? (Barwertvergleich)', () => {
+  const mon = Math.random() < 0.5, n = mon ? R(3, 6) : R(3, 6), m = mon ? 12 : 1, r = mon ? R(6, 18) / 100 : R(3, 8) / 100, i = r / m, N = m * n, a = (1 - (1 + i) ** -N) / i;
+  const AK = mon ? R(20, 60) * 1000 : R(10, 40) * 1000, W = mon ? R(2, 6) * 100 : R(5, 20) * 100, RW = Math.round(AK * R(5, 25) / 100 / 500) * 500, L = Math.round((AK - RW * (1 + i) ** -N) / a * R(85, 120) / 100 / 50) * 50 + W;
+  const BK = AK + W * a - RW * (1 + i) ** -N, BL = L * a, kauf = BK < BL;
+  return {
+    q: T`Ein Unternehmen braucht eine Maschine für ${n} Jahre.<br><b>Kauf:</b> ${fmtc(AK, 0)} € sofort, Wartung ${fmtc(W, 0)} € am Ende jedes ${mon ? 'Monats' : 'Jahres'}, Restwert nach ${n} Jahren ${fmtc(RW, 0)} €.<br><b>Leasing:</b> ${fmtc(L, 0)} € am Ende jedes ${mon ? 'Monats' : 'Jahres'}, Wartung inklusive.<br>Kalkulationszins \(${ptc(r, 0)}\) p.a.${mon ? ' (monatlich: \\(r/12\\))' : ''}. Vergleiche die Barwerte der Kosten.`,
+    fields: [num('Barwert Kauf =', BK, 2, '€'), num('Barwert Leasing =', BL, 2, '€'), fixMC('vorteilhafter:', ['Kauf', 'Leasing'], kauf ? 0 : 1)],
+    sol: T`Rentenbarwertfaktor \(\frac{1 - q^{-${N}}}{q - 1} = ${ntc(a, 4)}\) mit \(q = ${ntc(1 + i, 5)}\).<br>Kauf: \(${fmtc(AK, 0)} + ${fmtc(W, 0)}\cdot ${ntc(a, 4)} - \frac{${fmtc(RW, 0)}}{q^{${N}}} = ${ntc(BK, 2)}\)<br>Leasing: \(${fmtc(L, 0)}\cdot ${ntc(a, 4)} = ${ntc(BL, 2)}\)<br>Geringerer Barwert der Kosten → <b>${kauf ? 'Kauf' : 'Leasing'}</b>. (So begründest du „rechnerisch“ im Freitextfeld.)`,
+    steps: [S('Barwertfaktor', T`\frac{1 - q^{-N}}{q - 1}`, [num('RBF =', a, 4)], mon ? 'monatlich: q = 1 + r/12, N = 12·n' : ''), S('Barwert Kauf', 'AK + Wartung·RBF − Restwert abgezinst', [num('Barwert Kauf =', BK, 2, '€')], 'Der Restwert ist ein Rückfluss → abziehen'), S('Barwert Leasing & Entscheidung', 'Rate·RBF', [num('Barwert Leasing =', BL, 2, '€'), fixMC('vorteilhafter:', ['Kauf', 'Leasing'], kauf ? 0 : 1)], 'Kosten: kleinerer Barwert gewinnt')]
+  };
+}, { st: true, nv: 4 });
+G3('angebotvgl', 'z-bw', 'Angebote vergleichen (Barwert)', () => {
+  const ty = R(0, 2), r = R(3, 8) / 100, q = 1 + r; let A, B, ta, tb, rolle;
+  if (ty === 0) { const X = R(2, 8) * 100000, Rr = R(5, 20) * 10000, n = R(5, 12), k = R(1, 2), Y = Math.round((X + Rr * (1 - q ** -n) / r) * q ** k * R(90, 110) / 100 / 50000) * 50000;
+    A = X + Rr * (1 - q ** -n) / r; B = Y / q ** k; ta = T`${fmtc(X, 0)} € sofort und ${n} jährliche Zahlungen von ${fmtc(Rr, 0)} € (jeweils am Jahresende)`; tb = T`${fmtc(Y, 0)} € nach ${k} Jahr${k > 1 ? 'en' : ''}`; rolle = 'Verkäufer einer Immobilie'; }
+  else if (ty === 1) { const X = R(20, 60) * 100, Rr = R(8, 25) * 100, n = R(3, 6); A = X; B = Rr * (1 - q ** -n) / r; ta = T`${fmtc(X, 0)} € sofort`; tb = T`${n} jährliche Auszahlungen von ${fmtc(Rr, 0)} € (jeweils am Jahresende)`; rolle = 'Gewinner eines Preisausschreibens'; }
+  else { const a1 = R(1, 3), b1 = a1 + R(1, 3), X = R(5, 20) * 100, Y = Math.round(X * q ** (b1 - a1) * R(95, 105) / 100); A = X / q ** a1; B = Y / q ** b1; ta = T`${fmtc(X, 0)} € in ${a1} Jahr${a1 > 1 ? 'en' : ''}`; tb = T`${fmtc(Y, 0)} € in ${b1} Jahren`; rolle = 'Investor'; }
+  return { q: T`Ein ${rolle} kann wählen:<br><b>A:</b> ${ta}<br><b>B:</b> ${tb}<br>Zinssatz \(${ptc(r, 0)}\) p.a. Welche Alternative ist vorteilhafter? Begründe rechnerisch über die Barwerte.`,
+    fields: [num('Barwert A =', A, 2, '€'), num('Barwert B =', B, 2, '€'), fixMC('vorteilhafter:', ['A', 'B'], A >= B ? 0 : 1)],
+    sol: T`Alle Zahlungen auf heute abzinsen: A = ${ntc(A, 2)} €, B = ${ntc(B, 2)} € → <b>${A >= B ? 'A' : 'B'}</b> hat den höheren Barwert. Formulierung für die Klausur: „Der Barwert von ${A >= B ? 'A' : 'B'} ist um ${ntc(Math.abs(A - B), 2)} € höher, daher ist ${A >= B ? 'A' : 'B'} vorteilhafter.“` };
+}, { nv: 3 });
+G3('rente_restwert', 'z-bw', 'Wert einer Immobilie (Mieten + Restwert)', () => {
+  const M = R(10, 40) * 1000, n = pick([10, 15, 20, 25]), RW = R(10, 40) * 10000, r = R(3, 8) / 100, q = 1 + r, W = M * (1 - q ** -n) / r + RW / q ** n;
+  return { q: T`Aus einer Immobilie lassen sich ${n} Jahre lang jährlich ${fmtc(M, 0)} € Miete erzielen (am Jahresende). Danach bleibt nur das Grundstück im Wert von ${fmtc(RW, 0)} €. Wie hoch ist der heutige Wert bei \(${ptc(r, 0)}\) p.a.?`,
+    fields: [num(T`\(W =\)`, W, 2, '€')], sol: T`\(W = ${fmtc(M, 0)}\cdot\frac{1 - ${ntc(q, 2)}^{-${n}}}{${ntc(r, 2)}} + \frac{${fmtc(RW, 0)}}{${ntc(q, 2)}^{${n}}} = ${ntc(M * (1 - q ** -n) / r, 2)} + ${ntc(RW / q ** n, 2)} = ${ntc(W, 2)}\,€\)`,
+    steps: [S('Mieten', 'Rentenbarwert', [num('Barwert Mieten =', M * (1 - q ** -n) / r, 2, '€')], ''), S('Grundstück', 'abzinsen', [num('Barwert Grundstück =', RW / q ** n, 2, '€'), num(T`\(W =\)`, W, 2, '€')], '')] };
+}, { st: true, nv: 2 });
+/* Klausurformat: Praktikerformel & exakter Effektivzins als Dezimalzahl */
+G3('praktiker_dez', 'z-eff', 'Praktikerformel & exakter Effektivzins (Klausurformat)', () => {
+  const ex = Math.random() < 0.5, c = R(10, 60) / 10, K = pick([94, 95, 96, 97, 98, 99, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110]), n = ex ? 2 : R(4, 9), dez = Math.random() < 0.5;
+  let r, sol;
+  if (!ex) { r = (c + (100 - K) / n) / K; sol = T`Praktikerformel: \(r \approx \frac{${ntc(c)} + \frac{100 - ${K}}{${n}}}{${K}} = ${ntc(r, 4)}\)`; }
+  else { const qx = (c + Math.sqrt(c * c + 4 * K * (100 + c))) / (2 * K); r = qx - 1; sol = T`\(${K} = \frac{${ntc(c)}}{q} + \frac{${ntc(100 + c)}}{q^2}\) ⇔ \(${K}q^2 - ${ntc(c)}q - ${ntc(100 + c)} = 0\) ⇔ \(q = \frac{${ntc(c)} + \sqrt{${ntc(c)}^2 + 4\cdot ${K}\cdot ${ntc(100 + c)}}}{2\cdot ${K}} = ${ntc(qx, 6)}\) → \(r = ${ntc(r, 4)}\)`; }
+  const f = dez ? Object.assign(num(T`\(r =\)`, r, 4, ''), { fmt: 'dez' }) : num(T`\(r =\)`, r * 100, 2, '%');
+  return { q: T`${ex ? 'Eine Kuponanleihe mit 2 Jahren Restlaufzeit' : `Ein Investor möchte eine Kuponanleihe mit ${n} Jahren Restlaufzeit kaufen. Sie hat`} einen Kupon von \(${ntc(c)}\,\%\) p.a. (jährlich, Nominal 100) ${ex ? `und hat einen aktuellen Kurs von ${K}. Bestimme den <b>exakten</b> Effektivzinssatz.` : `und notiert aktuell bei ${K}. Berechne eine Näherung an den Effektivzins mit der <b>Praktikerformel</b>.`}<div class="small muted" style="margin-top:6px">Hinweis: ${dez ? 'Ergebnis als Dezimalzahl angeben (nicht als Prozentzahl).' : 'Ergebnis in Prozent angeben, aber ohne Prozentzeichen.'}</div>`,
+    fields: [f], sol };
+}, { nv: 4 });
+
+/* ================================================================ 3 Statistik */
+G3('reggraph', 's-reg', 'Regressionsgerade aus dem Diagramm ablesen', () => {
+  const b = pick([-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2]), a = R(-4, 4), xs = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+  const pts = xs.map(x => [x, a + b * x + (Math.random() - 0.5) * 1.4]), ys = pts.map(p => p[1]).concat([a, a + 5 * b]);
+  const y0 = Math.floor(Math.min(...ys) - 1), y1 = Math.ceil(Math.max(...ys) + 1);
+  return { q: T`Für einen Datensatz \((X, Y)\) wurde das Streudiagramm mit der Regressionsgeraden \(y = \alpha + \beta x\) gezeichnet. Bestimme \(\alpha\) und \(\beta\) anhand des Graphen.<div class="plot">${plotSVG({ fns: [x => a + b * x], pts, xr: [0, 5.5], yr: [y0, y1], w: 300, h: 220, ystep: 1, ylab: (y1 - y0) > 12 ? 2 : 1 })}</div>`,
+    fields: [num(T`\(\alpha =\)`, a, 1), num(T`\(\beta =\)`, b, 1)],
+    sol: T`\(\alpha\) = Schnittpunkt der <b>Geraden</b> (nicht der Punkte!) mit der \(y\)-Achse: \(${ntc(a)}\). \(\beta\) = Steigung: von \(x = 0\) bis \(x = 2\) ändert sich \(y\) um \(${ntc(2 * b)}\) → \(\beta = ${ntc(b)}\).` };
+}, { nv: 10 });
+G3('streuwahl', 's-desk', 'Passendes Streudiagramm wählen', () => {
+  const n = 8, x = shuffle([10, 20, 25, 30, 40, 50, 60, 70, 80, 90]).slice(0, n), b = pick([0.6, 0.8, -0.6, 0.5]), a = b > 0 ? R(10, 30) : R(70, 90);
+  const y = x.map(v => Math.max(5, Math.min(100, Math.round(a + b * v + R(-12, 12)))));
+  const P = pts => plotSVG({ pts, xr: [0, 100], yr: [0, 100], w: 160, h: 150, xstep: 20, ystep: 20, xname: 'X', yname: 'Y' });
+  const cor = x.map((v, i) => [v, y[i]]), sw = x.map((v, i) => [y[i], v]), mir = x.map((v, i) => [v, 100 - y[i]]);
+  let shf; do { const p = shuffle(y.slice()); shf = x.map((v, i) => [v, p[i]]); } while (shf.every((p, i) => p[1] === y[i]));
+  const f = mc('', P(cor), [P(sw), P(mir), P(shf)]); f.graphs = true;
+  return { q: T`Die Tabelle zeigt den Lernaufwand \(X\) (Stunden) und den Klausurerfolg \(Y\) (Punkte) von ${n} Studierenden:<div class="scroll"><table class="tb"><tr><th>\(x_i\)</th>${x.map(v => `<td>${v}</td>`).join('')}</tr><tr><th>\(y_i\)</th>${y.map(v => `<td>${v}</td>`).join('')}</tr></table></div>Welches Streudiagramm passt?`, fields: [f],
+    sol: 'Prüfe zwei, drei markante Punkte: z. B. den Punkt mit dem kleinsten x-Wert – welche Höhe hat er? Achtung bei vertauschten Achsen (x waagrecht!) und gespiegelten Diagrammen.' };
+}, { mc: true, nv: 20 });
+G3('regrueck', 's-reg', 'Regressionsmodell anwenden & deuten', () => {
+  const ty = R(0, 2), ctx = pick([['Lernaufwand in Stunden', 'Klausurerfolg in Punkten', 'Stunde', 'Punkte'], ['Alter in Jahren', 'Blutdruck', 'Lebensjahr', 'Einheiten'], ['Werbeausgaben in T€', 'Absatz in Stück', 'T€ Werbung', 'Stück']]);
+  const a = R(5, 95), b = R(2, 40) / 10;
+  if (ty === 0) { const Y = Math.round(a + b * R(10, 40)); return { q: T`Eine Regression ergab \(Y = ${a} + ${ntc(b)}X\) (\(X\) = ${ctx[0]}, \(Y\) = ${ctx[1]}). Welcher Wert von \(X\) ist nötig, um \(Y = ${Y}\) zu erreichen?`, fields: [num(T`\(X =\)`, (Y - a) / b, 2)], sol: T`Nach \(X\) auflösen: \(X = \frac{${Y} - ${a}}{${ntc(b)}} = ${ntc((Y - a) / b, 2)}\)` }; }
+  if (ty === 1) { const X = R(10, 60); return { q: T`Eine Regression ergab \(y = ${a} + ${ntc(b)}\cdot x\) (\(x\) = ${ctx[0]}, \(y\) = ${ctx[1]}). Welchen Wert sagt das Modell für \(x = ${X}\) voraus?`, fields: [num(T`\(\hat y =\)`, a + b * X, 2)], sol: T`Einsetzen: \(${a} + ${ntc(b)}\cdot ${X} = ${ntc(a + b * X, 2)}\)` }; }
+  return { q: T`Eine Regression ergab \(y = ${a} + ${ntc(b)}\cdot x\) (\(x\) = ${ctx[0]}, \(y\) = ${ctx[1]}). Welcher Koeffizient gibt die Steigung an und was bedeutet er?`,
+    fields: [mc('', T`\(\beta = ${ntc(b)}\): steigt \(x\) um 1 ${ctx[2]}, steigt \(y\) im Mittel um ${ntc(b)} ${ctx[3]}.`, [T`\(\alpha = ${a}\): steigt \(x\) um 1, steigt \(y\) um ${a}.`, T`\(\beta = ${ntc(b)}\): \(y\) ist im Mittel ${ntc(b)}-mal so groß wie \(x\).`, T`\(\beta = ${ntc(b)}\): bei \(x = 0\) ist \(y = ${ntc(b)}\).`])],
+    sol: 'β ist die Steigung (Veränderung von y je Einheit x), α der Achsenabschnitt (Wert bei x = 0). In der Klausur kurz interpretieren – mit Einheiten.' };
+}, { nv: 6 });
+G3('regkenn', 's-reg', 'Regressionsgerade & R² aus Kennzahlen (Klausurformat)', () => {
+  const mx = R(2, 60), my = R(5, 150), ty = R(0, 2); let q_, b, sx, sy, rho;
+  if (ty === 0) { sx = R(2, 8); const sxy = R(-60, 90) || 12; b = sxy / sx ** 2; q_ = T`\(\bar x = ${mx}\), \(\bar y = ${my}\), \(\sigma_x = ${sx}\), \(\sigma_{xy} = ${sxy}\)`; rho = null; }
+  else if (ty === 1) { sx = R(2, 8); sy = R(3, 15); rho = pick([-0.6, -0.3, 0.4, 0.5, 0.75, 0.8]); b = rho * sy / sx; q_ = T`\(\bar x = ${mx}\), \(\bar y = ${my}\), \(\sigma_x^2 = ${sx * sx}\), \(\sigma_y^2 = ${sy * sy}\), \(\rho_{xy} = ${ntc(rho)}\)`; }
+  else { sx = R(2, 8); sy = R(3, 15); rho = pick([0.5, 0.6, 0.8, -0.7]); const sxy = rnd(rho * sx * sy, 2); b = sxy / sx ** 2; rho = sxy / (sx * sy); q_ = T`\(\bar x = ${mx}\), \(\bar y = ${my}\), \(\sigma_x^2 = ${sx * sx}\), \(\sigma_y^2 = ${sy * sy}\), \(\sigma_{xy} = ${ntc(sxy)}\)`; }
+  const a = my - b * mx, fs = [num(T`\(\beta =\)`, b, 4), num(T`\(\alpha =\)`, a, 4)]; if (rho != null) fs.push(num(T`\(R^2 =\)`, rho * rho, 4));
+  return { q: T`Für einen Datensatz wurden berechnet: ${q_}. Bestimme die Parameter der Regressionsgeraden \(y = \alpha + \beta x\)${rho != null ? ' sowie das Bestimmtheitsmaß' : ''}.<div class="small muted" style="margin-top:6px">Achtung: Steht \(\sigma_x\) oder \(\sigma_x^2\) da?</div>`, fields: fs,
+    sol: T`\(\beta = \frac{\sigma_{xy}}{\sigma_x^2} = \rho\frac{\sigma_y}{\sigma_x} = ${ntc(b, 4)}\), \(\alpha = \bar y - \beta\bar x = ${ntc(a, 4)}\)${rho != null ? T`, \(R^2 = \rho^2 = ${ntc(rho * rho, 4)}\)` : ''}.` };
+}, { nv: 3 });
+G3('var_rel', 's-quant', 'VaR aus relativen Änderungen (große Tabelle)', () => {
+  const n = R(150, 1300), al = pick([0.01, 0.005, 0.02, 0.025]), np = rnd(n * al, 9), k = Math.abs(np - Math.round(np)) < 1e-9 ? Math.round(np) + 1 : Math.ceil(np), show = Math.min(Math.max(k + 3, 10), 40);
+  let v = -R(1800, 2400) / 10000; const L = [v]; for (let i = 1; i < show; i++) { v += R(5, 260) / 10000; L.push(rnd(v, 4)); }
+  const V = R(100, 400) * 1000 / (Math.random() < 0.5 ? 1000 : 1), Q = quantile(L.concat(Array(n - show).fill(0.5)), al), VaR = -Q.v * V;
+  return { q: T`Eine aufsteigend sortierte Tabelle mit <b>${fmtc(n, 0)}</b> Werten gibt die relativen Änderungen einer Aktie an. Die kleinsten Werte:<div class="scroll"><table class="tb"><tr>${L.map((x, i) => `<td><span class="muted small">${i + 1}:</span> ${fmtc(x, 4)}</td>`).join('')}<td>…</td></tr></table></div>Der aktuelle Kurswert beträgt ${fmtc(V, 2)} €. Bestimme den VaR zum Konfidenzniveau \(${ntc((1 - al) * 100, 1)}\,\%\).`,
+    fields: [num(T`\(\text{VaR} =\)`, VaR, 2, '€')],
+    sol: T`\(p = ${ntc(al, 3)}\), ${Q.txt} \(= ${ntc(Q.v, 4)}\).<br>\(\text{VaR} = -x_p\cdot\text{Kurswert} = ${ntc(-Q.v, 4)}\cdot ${ntc(V, 2)} = ${ntc(VaR, 2)}\,€\)`,
+    steps: [S('Position', 'n · p', [num(T`\(n\cdot p =\)`, n * al, 3)], 'ganzzahlig → Mittel aus k-tem und (k+1)-tem Wert, sonst aufrunden'), S('Quantil', '', [num(T`\(x_p =\)`, Q.v, 4)], ''), S('VaR', '−Quantil × Kurswert', [num(T`\(\text{VaR} =\)`, VaR, 2, '€')], '')] };
+}, { st: true, nv: 8 });
+
+/* ---------------------------------------------------------------- Bestehende Aufgaben, die so in den Altklausuren vorkommen */
+['praktiker', 'yield2', 'breakeven', 'drules', 'dpoly', 'extrema', 'gewinnkubisch', 'erloesmax', 'defb', 'defber', 'bruchgl', 'expgl', 'logrech', 'solver', 'solvet', 'annu', 'restschuld', 'ewig', 'ewigvor', 'sparrate', 'rente_quartal', 'forward', 'spotfwd', 'pvspot', 'bwstream', 'desk', 'cov', 'quant', 'pf', 'pfziel', 'pfcov', 'regstats', 'regpred', 'nvp', 'nvzwischen', 'nvquant', 'zv', 'vardata', 'modalwert', 'stueckmin', 'gewinnmax']
+  .forEach(AKG);
+['graphwahl', 'betrag_eig', 'kostenbegriffe', 'gewinnaufstellen', 'f2schluss', 'ableit_info', 'ablwahl', 'prodfkt', 'kd_lnx', 'textgl', 'paarmenge', 'expnull', 'anfangsguthaben', 'auszahlplan', 'sparplan_unter', 'ewfwahl', 'gesamtaend', 'vervielfachung', 'kaufleasing', 'angebotvgl', 'rente_restwert', 'praktiker_dez', 'reggraph', 'streuwahl', 'regrueck', 'regkenn', 'var_rel', 'wf', 'wfmulti'].forEach(AKG);
+
+/* ---------------------------------------------------------------- Probeklausur: Aufbau wie die Altklausuren */
+const EXAM_POOLS = [
+  { title: 'Verständnisfragen – Wahr oder falsch', ids: ['wf'], n: [4, 6] },
+  { title: 'Mehrere Antworten können richtig sein', ids: ['wfmulti'], n: [1, 3] },
+  { title: '1 Funktionen & Differentialrechnung', ids: ['graphwahl', 'betrag_eig', 'kostenbegriffe', 'gewinnaufstellen', 'breakeven', 'ablwahl', 'drules', 'extrema', 'f2schluss', 'ableit_info', 'defb', 'bruchgl', 'expgl', 'textgl', 'prodfkt', 'kd_lnx', 'gewinnkubisch', 'erloesmax', 'expnull', 'paarmenge'], n: [6, 10] },
+  { title: '2 Finanzmathematik', ids: ['praktiker_dez', 'praktiker_dez', 'anfangsguthaben', 'auszahlplan', 'sparplan_unter', 'ewfwahl', 'gesamtaend', 'vervielfachung', 'kaufleasing', 'angebotvgl', 'rente_restwert', 'ewigvor', 'forward', 'spotfwd', 'pvspot', 'annu', 'restschuld'], n: [5, 9] },
+  { title: '3 Statistik & Wahrscheinlichkeit', ids: ['desk', 'cov', 'quant', 'pfziel', 'pf', 'reggraph', 'streuwahl', 'regkenn', 'regrueck', 'var_rel', 'nvp', 'nvzwischen', 'nvquant', 'zv'], n: [5, 10] }
+];
+
+/* ---------------------------------------------------------------- Probeklausur: Ansicht & Start */
+let EXAM_LEN = 'voll';
+function viewExam() {
+  const k = EXAM_LEN === 'kurz' ? 0 : 1, tot = EXAM_POOLS.reduce((a, p) => a + p.n[k], 0);
+  return `<div class="k4">` + header('Probeklausur', '#/m') + `
+  <div class="hero"><h2>Probeklausur</h2><p>Aufbau wie die Altklausuren: erst Verständnisfragen, dann Funktionen, Finanzmathematik und Statistik – in dieser Reihenfolge. Auswertung am Ende.</p></div>
+  <div class="glass sect"><h4>Ablauf (${tot} Aufgaben)</h4><table class="tb">${EXAM_POOLS.map(p => `<tr><td style="text-align:left">${p.title}</td><td>${p.n[k]}</td></tr>`).join('')}</table>
+  <h4 style="margin-top:14px">Länge</h4><div class="chips"><button class="tog ${k === 0 ? 'on' : ''}" data-xlen="kurz">Kurz · ${EXAM_POOLS.reduce((a, p) => a + p.n[0], 0)} Aufgaben (~45 min)</button><button class="tog ${k === 1 ? 'on' : ''}" data-xlen="voll">Voll · ${EXAM_POOLS.reduce((a, p) => a + p.n[1], 0)} Aufgaben (~90 min)</button></div>
+  <p class="small muted" style="margin-top:12px">Wie in der Klausur werden Prozentergebnisse mal als <b>Dezimalzahl</b> (0,0317), mal <b>in Prozent ohne Zeichen</b> (3,17) abgefragt – achte auf den Hinweis unter dem Eingabefeld. Taschenrechner unten rechts.</p></div>
+  ${Store.d.activeTest ? `<p class="small muted" style="margin-top:12px">Hinweis: Die Probeklausur ersetzt deinen angefangenen Test.</p>` : ''}
+  <div class="actions"><button class="btn pri grow" id="xstart">${ICONS.test} Probeklausur starten</button></div></div>`;
+}
+function mountExam() {
+  $app.querySelectorAll('[data-xlen]').forEach(b => b.onclick = () => { EXAM_LEN = b.dataset.xlen; render(); });
+  const b = document.getElementById('xstart'); if (b) b.onclick = startExam;
+}
+function examTask(g) {
+  const t = newTask(g);
+  t.fields = t.fields.map(f => f.type === 'num' && f.unit === '%' && Math.random() < 0.5 ? Object.assign({}, f, { ans: f.ans / 100, dec: f.dec + 2, unit: '', fmt: 'dez' }) : f);
+  return t;
+}
+function startExam() {
+  const k = EXAM_LEN === 'kurz' ? 0 : 1, items = [];
+  EXAM_POOLS.forEach(p => {
+    const ids = p.ids.filter(id => GEN_BY_ID[id]), pool = shuffle(ids.slice());
+    for (let i = 0; i < p.n[k]; i++) { const id = pool.length ? pool.pop() : pick(ids), t = examTask(GEN_BY_ID[id]); t.sec = p.title; items.push(t); }
+  });
+  SUBJ = 'mathe'; TestState.subj = 'mathe';
+  TestState.cfg = { subj: 'mathe', exam: true, ch: [], topics: [], n: items.length, mc: true, calc: true, az: false, steps: false };
+  TestState.items = items.map(t => ({ task: t, ans: null, res: null })); TestState.idx = 0; TestState.elapsed = 0; TestState.resumeAt = Date.now();
+  saveTest(); location.hash = '#/test/run';
+}
+const examCard = () => `<div class="glass kcard k4" style="margin-top:14px;border-color:var(--acc)" data-go="#/klausur">
+    <div class="row"><div class="ico" style="font-size:22px">📝</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Probeklausur <span class="neu">NEU</span></h3>
+    <div class="sub">Aufbau wie die Altklausuren · Wahr/Falsch, Funktionen, Finanzen, Statistik</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div></div>`;
+
+"use strict";
 /* ================= Fach: Externe Berichterstattung (HGB & IFRS) – Kapitel 0–2 ================= */
 const A = x => fmt(x, Math.abs(rnd(x, 2) - Math.round(x)) < 1e-9 ? 0 : 2);   // Betrag ohne €
 const E = x => A(x) + '\u00a0€';
@@ -6504,7 +7048,7 @@ const lexAll = () => lexOfSubj(SUBJ);
 const lexCatsS = () => LEX_CATS.filter(c => (c.subj || 'mathe') === SUBJ);
 function setSubj(parts) {
   let s = SUBJ;
-  if (parts[0] === 'm' || parts[0] === 'formeln') s = 'mathe';
+  if (parts[0] === 'm' || parts[0] === 'formeln' || parts[0] === 'klausur') s = 'mathe';
   else if (parts[0] === 'e') s = 'eb';
   else if (parts[0] === 'k' && CHAPTERS.find(c => c.id === +parts[1])) s = chSubj(CHAPTERS.find(c => c.id === +parts[1]));
   else if (parts[0] === 't' && TOPICS.find(t => t.id === parts[1])) s = topicSubj(parts[1]);
@@ -6615,6 +7159,7 @@ function viewHome() {
       <div class="bar"><i style="width:${Math.round(chapterProgress(c.id) * 100)}%"></i></div>
     </div>`).join('')}
   </div>
+  ${M ? examCard() : ''}
   ${GENS.some(g => g.az && genSubj(g) === SUBJ) ? `<div class="glass kcard kt" style="margin-top:14px;--acc:#e879f9;--accb:#22d3ee" data-go="#/ansatz">
     <div class="row"><div class="ico" style="font-size:22px">🧩</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Ansatz-Training <span class="neu">NEU</span></h3>
     <div class="sub">${M ? 'Ohne Rechnen: Formel wählen · Schritte ordnen · Werte zuordnen' : 'Ohne Rechnen: Buchungssatz wählen · Schritte ordnen · zuordnen'}</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div>
@@ -6641,10 +7186,11 @@ function viewChapter(cid) {
   <div class="list">${TOPICS.filter(t => t.ch === cid).map(t => `
     <div class="glass trow" data-go="#/t/${t.id}">
       <span class="num">${t.nr}</span>
-      <div class="t"><b>${t.title}</b><small>${isLexT(t.id) ? lexOfSubj(topicSubj(t.id)).length + ' Begriffe · Karteikarten & Quiz' : variantsOf(t.id) + ' Aufgabenvarianten'}</small></div>
+      <div class="t"><b>${t.title}</b><small>${isLexT(t.id) ? lexOfSubj(topicSubj(t.id)).length + ' Begriffe · Karteikarten & Quiz' : variantsOf(t.id) + ' Aufgabenvarianten' + ((n => n ? ` <span class="akn">${n} Klausurtyp${n > 1 ? 'en' : ''}</span>` : '')(GENS.filter(g => g.topic === t.id && g.ak).length))}</small></div>
       ${ring(topicProgress(t.id))}
     </div>`).join('')}
   </div>
+  ${cid === 4 && !chapterOf(cid).subj ? examCard() : ''}
   ${TOPICS.some(t => t.ch === cid && !isLexT(t.id)) ? `<div class="actions"><button class="btn pri grow" data-go="#/test?ch=${cid}">${ICONS.test} Kapiteltest</button></div>` : ''}</div>`;
 }
 
@@ -6700,7 +7246,8 @@ function newTask(gen) {
 /* ---------- Felder rendern ---------- */
 function fieldHTML(f, i, ans) {
   const head = f.group ? `<div class="ghead">${f.group}</div>` : '';
-  if (f.type === 'mc') return head + `<div class="field" data-i="${i}">${f.label ? `<label>${f.label}</label>` : ''}<div class="mc">${f.opts.map((o, j) => `<button data-mc="${i}:${j}">${o}</button>`).join('')}</div><div class="fb"></div></div>`;
+  if (f.type === 'mc') return head + `<div class="field" data-i="${i}">${f.label ? `<label>${f.label}</label>` : ''}<div class="mc${f.graphs ? ' graphs' : ''}">${f.opts.map((o, j) => `<button data-mc="${i}:${j}">${o}</button>`).join('')}</div><div class="fb"></div></div>`;
+  if (f.type === 'multi') return head + `<div class="field" data-i="${i}">${f.label ? `<label>${f.label}</label>` : ''}<div class="hint" style="margin:0 0 8px">Mehrere Antworten können richtig sein – alle zutreffenden antippen.</div><div class="mc multi">${f.opts.map((o, j) => `<button data-mu="${i}:${j}" class="${Array.isArray(ans) && ans.includes(j) ? 'sel' : ''}"><span class="box"></span><span>${o}</span></button>`).join('')}</div><div class="fb"></div></div>`;
   if (f.type === 'order') {
     if (!f.perm) { do { f.perm = shuffle(f.items.map((_, k) => k)); } while (f.items.length > 1 && f.perm.every((v, k) => v === k)); }
     const order = Array.isArray(ans) && ans.length === f.items.length ? ans : f.perm;
@@ -6712,13 +7259,13 @@ function fieldHTML(f, i, ans) {
     return head + `<div class="field" data-i="${i}">${bk ? '<div class="bookhead"><span>Soll</span><span>Haben</span></div>' : ''}<div class="slots ${bk ? 'book' : ''}" data-assign="${i}">${f.slots.map((s, j) => `<div class="slot ${j === 0 && !a[0] ? 'active' : ''}" ${bk ? `style="grid-column:${s.grp === 'S' ? 1 : 2}"` : ''} data-s="${j}" ${a[j] != null ? `data-val="${esc(a[j])}"` : ''}><span>${s.lab}</span><b>${a[j] != null ? esc(a[j]) : '?'}</b></div>`).join('')}</div>
       <div class="chips" style="margin-top:12px">${f.pool.map(v => `<button class="tog" data-av="${esc(v)}">${esc(v)}</button>`).join('')}</div><div class="fb"></div></div>`;
   }
-  const hint = f.type === 'expr' ? `<div class="hint">z. B. 3x^2 - 2x + 1 · e^(2x) · ln(x) · sqrt(x) · Variable: ${f.v}</div><div class="preview" id="pv${i}"></div>` : (f.unit === '%' ? '<div class="hint">in Prozent, z. B. 4,07</div>' : '');
+  const hint = f.type === 'expr' ? `<div class="hint">z. B. 3x^2 - 2x + 1 · e^(2x) · ln(x) · sqrt(x) · Variable: ${f.v}</div><div class="preview" id="pv${i}"></div>` : (f.unit === '%' ? '<div class="hint">in Prozent (ohne %-Zeichen), z. B. 4,07</div>' : f.fmt === 'dez' ? '<div class="hint">als Dezimalzahl, nicht in Prozent – z. B. 0,0317 statt 3,17 %</div>' : '');
   return head + `<div class="field" data-i="${i}"><label>${f.label}${f.type === 'num' ? ` <span class="small">(${f.dec} Nachkommastellen)</span>` : ''}</label>
     <div class="inrow"><input id="in${i}" ${f.type === 'num' ? `inputmode="decimal" data-dec="${f.dec}"` : 'autocapitalize="off" autocomplete="off" spellcheck="false"'} enterkeyhint="done"/>${f.type === 'num' ? `<button type="button" class="pm" data-pm="${i}" aria-label="Vorzeichen wechseln">±</button>` : ''}${f.unit ? `<span class="unit">${f.unit}</span>` : ''}</div>${hint}<div class="fb"></div></div>`;
 }
 function taskHead(task, opts = {}) {
   const g = GEN_BY_ID[task.gid], t = topicOf(g.topic);
-  return `<div class="meta"><span class="chip acc">${esc(g.title)}</span>${opts.showTopic || g.az ? `<span class="chip">${t.nr} ${esc(t.title)}</span>` : ''}${opts.extraChip || ''}${task.table ? `<button class="chip" data-modal="fst" style="cursor:pointer">Tabelle F_St</button>` : ''}</div>
+  return `<div class="meta">${task.sec ? `<span class="chip akchip">${task.sec}</span>` : ''}<span class="chip acc">${esc(g.title)}</span>${g.ak && !task.sec ? '<span class="chip akchip">Altklausur-Typ</span>' : ''}${opts.showTopic || g.az ? `<span class="chip">${t.nr} ${esc(t.title)}</span>` : ''}${opts.extraChip || ''}${task.table ? `<button class="chip" data-modal="fst" style="cursor:pointer">Tabelle F_St</button>` : ''}</div>
     <div class="q">${task.q}</div>${refHTML(task.gid)}`;
 }
 function taskHTML(task, opts = {}) {
@@ -6727,6 +7274,7 @@ function taskHTML(task, opts = {}) {
 }
 function readField(f, i, root) {
   if (f.type === 'mc') { const b = root.querySelector(`[data-mc^="${i}:"].sel`); return b ? +b.dataset.mc.split(':')[1] : null; }
+  if (f.type === 'multi') return [...root.querySelectorAll(`[data-mu^="${i}:"].sel`)].map(b => +b.dataset.mu.split(':')[1]);
   if (f.type === 'order') { const l = root.querySelector(`[data-order="${i}"]`); return l ? [...l.children].map(c => +c.dataset.k) : null; }
   if (f.type === 'assign') { const l = root.querySelector(`[data-assign="${i}"]`); return l ? [...l.children].map(c => c.dataset.val != null ? c.dataset.val : null) : null; }
   const el = root.querySelector('#in' + i); return el ? el.value : null;
@@ -6735,6 +7283,7 @@ function readAnswers(task, root) { return task.fields.map((f, i) => readField(f,
 /* Bewertung: 'ok' | 'near' (Rundungsabweichung) | 'bad' */
 function grade(f, a) {
   if (f.type === 'mc') return { st: a === f.ans ? 'ok' : 'bad' };
+  if (f.type === 'multi') { const A = Array.isArray(a) ? a : [], ok = f.opts.every((_, j) => f.ans.includes(j) === A.includes(j)); return { st: ok ? 'ok' : 'bad', msg: ok ? '' : A.length ? `${f.opts.filter((_, j) => f.ans.includes(j) !== A.includes(j)).length} Aussage(n) falsch eingeordnet` : 'nichts angekreuzt' }; }
   if (f.type === 'order') return { st: Array.isArray(a) && a.every((v, k) => v === k) ? 'ok' : 'bad' };
   if (f.type === 'assign') return { st: Array.isArray(a) && assignMarks(f, a).every(Boolean) ? 'ok' : 'bad', msg: Array.isArray(a) && a.some(v => v == null) ? 'nicht alle zugeordnet' : '' };
   if (f.type === 'expr') { if (!a || !a.trim()) return { st: 'bad', msg: 'keine Eingabe' }; const r = checkExpr(a, f.fn, f.v); return { st: r.ok ? 'ok' : 'bad', msg: r.err }; }
@@ -6754,6 +7303,7 @@ function assignMarks(f, a) {
 const bookText = (f, vals) => ['S', 'H'].map(g => { const v = f.slots.map((s, j) => s.grp === g ? vals[j] : null).filter(x => x != null); return (g === 'S' ? '' : 'an ') + (v.length ? v.map(esc).join(', ') : '?'); }).join(' ');
 function correctText(f) {
   if (f.type === 'mc') return f.opts[f.ans];
+  if (f.type === 'multi') return f.ans.length ? f.ans.map(j => f.opts[j]).join(' · ') : 'keine Aussage ist richtig';
   if (f.type === 'order') return '<ol class="olsol">' + f.items.map(x => `<li>${x}</li>`).join('') + '</ol>';
   if (f.type === 'assign' && f.slots.some(s => s.grp)) return '<b>' + bookText(f, f.slots.map(s => s.ans)) + '</b>';
   if (f.type === 'assign') return f.slots.map(s => `${s.lab} = <b>${esc(s.ans)}</b>`).join(' · ');
@@ -6763,13 +7313,14 @@ function correctText(f) {
 function answerText(f, a) {
   if (a == null || a === '') return '–';
   if (f.type === 'mc') return f.opts[a] || '–';
+  if (f.type === 'multi') return a.length ? a.map(j => f.opts[j]).join(' · ') : '–';
   if (f.type === 'order') return a.map(k => k + 1).join(' → ');
   if (f.type === 'assign' && f.slots.some(s => s.grp)) return bookText(f, a);
   if (f.type === 'assign') return f.slots.map((s, j) => `${s.lab} = ${a[j] != null ? esc(a[j]) : '?'}`).join(' · ');
   return esc(a);
 }
 function lockField(f, el) {
-  if (f.type === 'mc') return;
+  if (f.type === 'mc' || f.type === 'multi') return;
   el.querySelectorAll('input,.pm,[data-av],.ocard').forEach(x => { x.disabled = true; x.classList.add('locked'); });
 }
 function showGrading(task, root, res, offset = 0) {
@@ -6778,12 +7329,13 @@ function showGrading(task, root, res, offset = 0) {
     const fb = el.querySelector('.fb'), r = res[i];
     el.classList.remove('ok', 'bad', 'near'); el.classList.add(r.st);
     if (f.type === 'mc') el.querySelectorAll('[data-mc]').forEach(b => { const j = +b.dataset.mc.split(':')[1]; if (j === f.ans) b.classList.add('right'); else if (b.classList.contains('sel')) b.classList.add('wrong'); b.disabled = true; });
+    if (f.type === 'multi') el.querySelectorAll('[data-mu]').forEach(b => { const j = +b.dataset.mu.split(':')[1], should = f.ans.includes(j), sel = b.classList.contains('sel'); b.classList.add(should ? 'right' : sel ? 'wrong' : 'neutral'); if (should && !sel) b.classList.add('missed'); b.disabled = true; });
     if (f.type === 'order') el.querySelectorAll('.ocard').forEach((c, pos) => c.classList.add(+c.dataset.k === pos ? 'right' : 'wrong'));
     if (f.type === 'assign') { const mk = assignMarks(f, [...el.querySelectorAll('.slot')].map(x => x.dataset.val != null ? x.dataset.val : null)); el.querySelectorAll('.slot').forEach((s, j) => { s.classList.remove('active'); s.classList.add(mk[j] ? 'ok' : 'wrong'); }); }
     lockField(f, el);
     fb.className = 'fb ' + r.st;
     fb.innerHTML = md(r.st === 'ok' ? '✓ richtig' : r.st === 'near' ? '≈ fast – Rundungsabweichung, Lösung: ' + correctText(f)
-      : '✗ ' + (r.msg ? r.msg + ' – ' : '') + (f.type === 'mc' ? 'siehe markierte Antwort' : f.type === 'order' ? 'richtige Reihenfolge:' + correctText(f) : 'Lösung: ' + correctText(f)));
+      : '✗ ' + (r.msg ? r.msg + ' – ' : '') + (f.type === 'mc' ? 'siehe markierte Antwort' : f.type === 'multi' ? 'grün = richtige Aussagen' : f.type === 'order' ? 'richtige Reihenfolge:' + correctText(f) : 'Lösung: ' + correctText(f)));
   });
 }
 function solHTML(task, open) {
@@ -6846,7 +7398,7 @@ function stepRender(box) {
   const st = cur.st, steps = stepsOf(cur), flat = steps.flatMap(s => s.f);
   const off = steps.map((_, k) => sum(steps.slice(0, k).map(s => s.f.length)));
   const fin = st.si >= steps.length;
-  const valText = (f, v) => f.type === 'mc' ? f.opts[v] : f.type === 'num' ? fmt(parseNum(v), f.dec) + (f.unit ? ' ' + f.unit : '') : esc(v);
+  const valText = (f, v) => f.type === 'mc' ? f.opts[v] : f.type === 'multi' ? (v || []).map(j => f.opts[j]).join(' · ') : f.type === 'num' ? fmt(parseNum(v), f.dec) + (f.unit ? ' ' + f.unit : '') : esc(v);
   const html = steps.map((s, k) => {
     const state = k < st.si ? 'done' : k === st.si ? 'active' : 'locked';
     const title = `<div class="gtitle">${s.t}</div>${s.h && state !== 'locked' ? `<div class="small muted">${hTeX(s.h)}</div>` : ''}`;
@@ -6864,6 +7416,7 @@ function stepRender(box) {
   /* Entwurf und Rückmeldung wiederherstellen */
   if (!fin && st.draft) steps[st.si].f.forEach((f, j) => { const gi = off[st.si] + j, a = st.draft[j];
     if (f.type === 'mc') { if (a != null) { const b = box.querySelector(`[data-mc="${gi}:${a}"]`); b && b.classList.add('sel'); } }
+    else if (f.type === 'multi') { (a || []).forEach(j => { const b = box.querySelector(`[data-mu="${gi}:${j}"]`); b && b.classList.add('sel'); }); }
     else { const el = box.querySelector('#in' + gi); if (el && a != null) el.value = a; }
     if (st.res) { const el = box.querySelector(`.field[data-i="${gi}"]`), r = st.res[j]; el.classList.add(r.st); const fb = el.querySelector('.fb'); fb.className = 'fb ' + r.st; fb.textContent = r.st === 'bad' ? '✗ noch nicht richtig' + (r.msg ? ' – ' + r.msg : '') + (st.tries >= 2 ? ' · Tipp oder „Lösung zeigen“ hilft' : '') : r.st === 'near' ? '≈ fast – auf die Nachkommastellen achten' : '✓'; }
   });
@@ -6892,6 +7445,7 @@ function wireTask(root, task) {
       inp.focus(); const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch (_) { }
     };
   });
+  root.querySelectorAll('[data-mu]').forEach(b => b.onclick = () => b.classList.toggle('sel'));
   root.querySelectorAll('[data-mc]').forEach(b => b.onclick = () => {
     const [i] = b.dataset.mc.split(':'); root.querySelectorAll(`[data-mc^="${i}:"]`).forEach(x => x.classList.remove('sel')); b.classList.add('sel');
   });
@@ -7038,9 +7592,9 @@ function mountTestRun() {
   const box = document.getElementById('tbox'); if (!box) return;
   const it = TestState.items[TestState.idx];
   wireTask(box, it.task);
-  if (it.ans) it.task.fields.forEach((f, i) => { const a = it.ans[i]; if (f.type === 'mc') { if (a != null) box.querySelector(`[data-mc="${i}:${a}"]`).classList.add('sel'); } else if (f.type === 'num' || f.type === 'expr') { const el = box.querySelector('#in' + i); if (el) el.value = a || ''; } });
+  if (it.ans) it.task.fields.forEach((f, i) => { const a = it.ans[i]; if (f.type === 'mc') { if (a != null) box.querySelector(`[data-mc="${i}:${a}"]`).classList.add('sel'); } else if (f.type === 'multi') { (a || []).forEach(j => box.querySelector(`[data-mu="${i}:${j}"]`).classList.add('sel')); } else if (f.type === 'num' || f.type === 'expr') { const el = box.querySelector('#in' + i); if (el) el.value = a || ''; } });
   const save = () => { it.ans = readAnswers(it.task, box); saveTest(); };
-  box.addEventListener('input', save); box.addEventListener('click', e => { if (e.target.closest('[data-mc]')) setTimeout(save, 0); });
+  box.addEventListener('input', save); box.addEventListener('click', e => { if (e.target.closest('[data-mc],[data-mu]')) setTimeout(save, 0); });
   const p = document.getElementById('tprev'); if (p) p.onclick = () => { save(); TestState.idx--; saveTest(); render(); };
   document.getElementById('tnext').onclick = () => {
     save();
@@ -7206,6 +7760,7 @@ function render() {
   if (parts[0] === 'k' && chapterOf(+parts[1])) { html = viewChapter(+parts[1]); }
   else if (parts[0] === 'lex' && parts[1] === 'karten') { html = viewLexCards(); mount = mountLexCards; }
   else if (parts[0] === 't' && topicOf(parts[1])) { html = viewTopic(parts[1], parts[2]); if (parts[2] === 'ueben') mount = () => mountPractice(parts[1]); else if (parts[2] === 'ansatz') mount = () => mountPractice(parts[1], 'az'); else if (isLexT(parts[1])) mount = mountLex; }
+  else if (parts[0] === 'klausur') { html = viewExam(); mount = mountExam; }
   else if (parts[0] === 'ansatz') { html = viewAnsatzHome(); mount = mountAnsatzHome; }
   else if (parts[0] === 'formeln') { html = viewFormeln(); mount = mountFormeln; }
   else if (parts[0] === 'test' && parts[1] === 'run') { html = viewTestRun(); mount = mountTestRun; }
