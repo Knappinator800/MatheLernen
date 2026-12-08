@@ -483,7 +483,10 @@ const Store = {
   d: null,
   load() { try { this.d = JSON.parse(localStorage.getItem(this.k)) || {}; } catch (e) { this.d = {}; } this.d.g = this.d.g || {}; this.d.tests = this.d.tests || []; this.d.lex = this.d.lex || {}; return this.d; },
   save() { try { localStorage.setItem(this.k, JSON.stringify(this.d)); } catch (e) { } },
-  rec(gid, ok) { const g = this.d.g[gid] = this.d.g[gid] || { n: 0, ok: 0, last: [] }; g.n++; if (ok) g.ok++; g.last = (g.last.concat([ok ? 1 : 0])).slice(-5); this.save(); }
+  rec(gid, ok, task) { const g = this.d.g[gid] = this.d.g[gid] || { n: 0, ok: 0, last: [] }; g.n++; if (ok) g.ok++; g.last = (g.last.concat([ok ? 1 : 0])).slice(-5);
+    /* Begriffe-Quiz zählt wie Karteikarten: richtig → ein Fach weiter, falsch → zurück in Fach 1 */
+    if (task && task.lexId) { const L = this.d.lex = this.d.lex || {}; L[task.lexId] = ok ? Math.min((L[task.lexId] || 0) + 1, 5) : 1; }
+    this.save(); }
 };
 
 "use strict";
@@ -3381,10 +3384,12 @@ function LEXQ(id, topic, sj) {
     let pool = L.filter(x => x.cat === e.cat && x.id !== e.id && x.def !== e.def);
     if (pool.length < 3) pool = pool.concat(L.filter(x => x.cat !== e.cat && x.def !== e.def));
     const others = shuffle(pool).slice(0, 3);
-    if (dir) return { q: T`Was bedeutet <b>${e.term}</b>?`, fields: [mc('', e.def, others.map(o => o.def))], sol: e.f ? T`\[${e.f}\]` : '' };
-    return { q: T`Welcher Begriff passt?<div class="box" style="margin-top:8px">${e.def}</div>`, fields: [mc('', e.term, others.map(o => o.term))], sol: e.f ? T`<b>${e.term}</b>: \[${e.f}\]` : '' };
+    if (dir) return { lexId: e.id, q: T`Was bedeutet <b>${e.term}</b>?`, fields: [mc('', e.def, others.map(o => o.def))], sol: e.f ? T`\[${e.f}\]` : '' };
+    return { lexId: e.id, q: T`Welcher Begriff passt?<div class="box" style="margin-top:8px">${e.def}</div>`, fields: [mc('', e.term, others.map(o => o.term))], sol: e.f ? T`<b>${e.term}</b>: \[${e.f}\]` : '' };
   });
-  const g = GENS[GENS.length - 1]; g.mcq = false; g.lexq = true; g.nv = lexOfSubj(sj).length * 2; return g;
+  const g = GENS[GENS.length - 1]; g.mcq = false; g.lexq = true; g.nv = lexOfSubj(sj).length * 2;
+  try { GEN_BY_ID[id] = g; } catch (e) { /* vor der Zuordnung definiert: GEN_BY_ID wird unten aus GENS gebaut */ }
+  return g;
 }
 LEXQ('lexq', 'g-lex', 'mathe');
 
@@ -5322,7 +5327,7 @@ function mountSprintRun() {
     const res = gradeFields(task.fields, readAnswers(task, box));
     showGrading(task, box, res);
     const ok = res.every(x => x.st !== 'bad'), s = r.st[task.gid];
-    Store.rec(task.gid, ok); r.n++; s.n++; r.ans += (Date.now() - r.tStart) / 1000;
+    Store.rec(task.gid, ok, task); r.n++; s.n++; r.ans += (Date.now() - r.tStart) / 1000;
     if (ok) {
       r.ok++; s.s++; r.streak++; r.best = Math.max(r.best, r.streak);
       flash('ok', `<b>✓ Richtig</b>${r.goal === 'sitzt' ? (s.s >= SPR_GOAL ? 'Dieser Typ sitzt jetzt ✓' : `Noch ${SPR_GOAL - s.s}× richtig, dann sitzt der Typ.`) : `Serie: ${r.streak}`}`);
@@ -6912,7 +6917,7 @@ G3('disagio_hgb', 'e-effzins', 'Disagio nach HGB', () => {
     sol: T`Verbindlichkeit zum Erfüllungsbetrag ${A(N)}; Disagio ${A(D)} als ARAP: ${bookStr([['Bank', pay], ['ARAP', D]], [['Bankdarlehen', N]])}. Jährlich ${bookStr([['Zinsaufwand', D / n]], [['ARAP', D / n]])}. Alternative: Disagio sofort als Zinsaufwand. Nach IFRS: Verbindlichkeit zu ${A(pay)}, Effektivzinsmethode.`
   };
 }, { nv: 2 });
-MCQ3('effmc', 'e-effzins', 'Verständnis: Effektivzinsmethode', [
+MCQ3('eb_effmc', 'e-effzins', 'Verständnis: Effektivzinsmethode', [
   ['Was ist der Effektivzins?', 'der Zins, der die künftigen Zahlungen genau auf den Ausgabe-/Auszahlungsbetrag abzinst', ['der Kuponzins', 'der Leitzins der EZB', 'der Durchschnitt aus Kupon und Marktzins']],
   ['Bei Ausgabe mit Agio ist der Zinsaufwand nach der Effektivzinsmethode …', 'kleiner als die Kuponzahlung', ['größer als die Kuponzahlung', 'gleich der Kuponzahlung', 'null']],
   ['Bei Ausgabe mit Disagio entwickelt sich der Buchwert der Anleihe …', 'steigend bis zum Nominalwert', ['fallend bis null', 'konstant', 'fallend bis zum Nominalwert']],
@@ -7637,7 +7642,7 @@ function normalRender(box) {
     if (cur.done) return nextPractice();
     const res = gradeFields(cur.fields, readAnswers(cur, box));
     showGrading(cur, box, res);
-    const ok = res.every(r => r.st !== 'bad'); Store.rec(cur.gid, ok);
+    const ok = res.every(r => r.st !== 'bad'); Store.rec(cur.gid, ok, cur);
     box.querySelector('#solbox').innerHTML = solHTML(cur, !ok || GEN_BY_ID[cur.gid].az);
     cur.done = true;
     box.querySelector('#chk').innerHTML = 'Nächste Aufgabe ' + ICONS.next;
@@ -7675,7 +7680,7 @@ function stepRender(box) {
   if (q('skip')) q('skip').onclick = nextPractice;
   if (q('tip')) q('tip').onclick = () => { st.draft = steps[st.si].f.map((f, j) => readField(f, off[st.si] + j, box)); st.tip = true; stepRender(box); };
   if (q('reveal')) q('reveal').onclick = () => { st.vals[st.si] = steps[st.si].f.map(f => f.type === 'num' ? fmt(f.ans, f.dec, false) : f.ans); st.helped[st.si] = true; advance(); };
-  const advance = () => { st.si++; st.tries = 0; st.tip = false; st.draft = null; st.res = null; if (st.si >= steps.length) Store.rec(cur.gid, !st.helped.some(Boolean)); stepRender(box); };
+  const advance = () => { st.si++; st.tries = 0; st.tip = false; st.draft = null; st.res = null; if (st.si >= steps.length) Store.rec(cur.gid, !st.helped.some(Boolean), cur); stepRender(box); };
   q('chk').onclick = () => {
     if (fin) return nextPractice();
     const k = st.si, ans = steps[k].f.map((f, j) => readField(f, off[k] + j, box)), res = gradeFields(steps[k].f, ans);
@@ -7868,7 +7873,7 @@ function finishTest() {
   let pts = 0;
   TestState.items.forEach(it => {
     it.res = gradeFields(it.task.fields, it.task.fields.map((f, i) => it.ans ? it.ans[i] : null));
-    const ok = it.res.every(r => r.st !== 'bad'); Store.rec(it.task.gid, ok);
+    const ok = it.res.every(r => r.st !== 'bad'); Store.rec(it.task.gid, ok, it.task);
     pts += it.res.filter(r => r.st !== 'bad').length / it.res.length;
   });
   const score = pts / TestState.items.length;
