@@ -5215,7 +5215,7 @@ function viewSprintHome() {
   <h4 style="margin-top:16px">Welches Unterthema?</h4>
   ${ts.map(t => `<div class="rl ${t.id === sel ? 'on' : ''}" data-st="${t.id}"><span class="rd"></span><span>${t.nr} ${t.title}<span class="pr"> · ${Math.round(topicProgress(t.id) * 100)} %</span></span><span class="n">${sprGens(t.id).length} Typen</span></div>`).join('')}</div>
   <div class="actions"><button class="btn pri grow" id="sgo" ${ts.some(t => t.id === sel) ? '' : 'disabled'}>Weiter ${ICONS.next}</button></div>
-  <p class="small muted" style="margin-top:12px">Ein Sprint übt wenige Aufgabentypen schnell hintereinander. Falsche Aufgaben kommen mit neuen Zahlen wieder, bis sie 3× in Folge sitzen. Zählt in deinen Fortschritt.</p></div>`;
+  <p class="small muted" style="margin-top:12px">Ein Sprint übt wenige Aufgabentypen schnell hintereinander. Falsche Aufgaben kommen mit neuen Zahlen wieder, bis sie 3× in Folge sitzen. Zum Wiederholen am nächsten Tag beim Ziel „Wiederholung (1×)“ wählen – dann reicht jeder Typ einmal richtig. Zählt in deinen Fortschritt.</p></div>`;
 }
 function mountSprintHome() {
   $app.querySelectorAll('[data-sch]').forEach(b => b.onclick = () => { sessionStorage.setItem('spr-ch-' + SUBJ, b.dataset.sch); render(); });
@@ -5234,7 +5234,7 @@ function viewSprintSetup(tid, q) {
   <div class="glass sect"><h4>Aufgabentypen <span class="small muted" style="font-weight:500">– ${q.g ? 'dein gewählter Typ ist markiert' : 'deine 3 schwächsten sind vorgewählt'}</span></h4>
   ${gs.map(g => `<div class="ck ${sel.includes(g.id) ? 'on' : ''}" data-sg="${g.id}"><span class="b">✓</span><span>${esc(g.title)} ${lvChip(genLevel(g))}</span><span class="n">${Math.round(genProg(g.id) * 100)} %</span></div>`).join('')}
   <div class="row2"><span>Zeit</span><div class="chips"><button class="tog ${pf.tempo === 'klausur' ? 'on' : ''}" data-sp="tempo:klausur">Klausurtempo</button><button class="tog ${pf.tempo === 'frei' ? 'on' : ''}" data-sp="tempo:frei">ohne Limit</button></div></div>
-  <div class="row2"><span>Ziel</span><div class="chips"><button class="tog ${pf.goal === 'sitzt' ? 'on' : ''}" data-sp="goal:sitzt">bis alles 3× sitzt</button><button class="tog ${pf.goal === 'zeit' ? 'on' : ''}" data-sp="goal:zeit">${SPR_MIN} min</button></div></div>
+  <div class="row2" style="flex-wrap:wrap"><span>Ziel</span><div class="chips"><button class="tog ${pf.goal === 'sitzt' ? 'on' : ''}" data-sp="goal:sitzt">bis alles 3× sitzt</button><button class="tog ${pf.goal === 'wdh' ? 'on' : ''}" data-sp="goal:wdh">Wiederholung (1×)</button><button class="tog ${pf.goal === 'zeit' ? 'on' : ''}" data-sp="goal:zeit">${SPR_MIN} min</button></div></div>
   <p class="small muted" style="margin-top:10px">Klausurtempo: ${lvChip('k')} 30 s · ${lvChip('m')} 2 min · ${lvChip('l')} 5 min pro Aufgabe. Abgelaufen zählt nicht als falsch – die Aufgabe kommt nochmal. Lange Aufgaben fragen im Sprint nur das Endergebnis ab.</p></div>
   <div class="actions"><button class="btn pri grow" id="sstart" ${sel.length ? '' : 'disabled'}>⚡ Start · ${sel.length} Typ${sel.length === 1 ? '' : 'en'}</button></div></div>`;
 }
@@ -5259,7 +5259,8 @@ function sprShort(task) {   /* lange Aufgaben: nur Endergebnis (bei Entscheidung
   const f = task.fields, n = f.length; if (n <= 2) return task;
   const last = f[n - 1]; task.fields = (last.type === 'mc' || last.type === 'multi') ? [f[n - 2], last] : [last]; task.short = true; return task;
 }
-function sprOpen(r) { return r.gids.filter(id => r.goal === 'zeit' || r.st[id].s < SPR_GOAL); }
+const sprNeed = r => r.goal === 'wdh' ? 1 : SPR_GOAL;
+function sprOpen(r) { return r.gids.filter(id => r.goal === 'zeit' || r.st[id].s < sprNeed(r)); }
 function sprNext() {
   const r = SPR.run, open = sprOpen(r);
   let id = null; const due = r.due.find(d => d.at <= r.n && open.includes(d.gid));
@@ -5279,7 +5280,7 @@ function viewSprintRun() {
   const r = SPR.run; if (!r) return viewSprintHome();
   if (r.phase === 'fb') { if (sprDone(r)) { r.end = Date.now(); SPR.res = r; SPR.run = null; return viewSprintDone(); } sprNext(); }
   const lim = r.tempo === 'klausur' ? SPR_T[r.lv] : 0, nOpen = sprOpen(r).length;
-  const goalTxt = r.goal === 'zeit' ? `noch ${fmtMS(SPR_MIN * 60 - (Date.now() - r.start) / 1000)} min` : `${r.gids.length - nOpen} von ${r.gids.length} Typen sitzen`;
+  const goalTxt = r.goal === 'zeit' ? `noch ${fmtMS(SPR_MIN * 60 - (Date.now() - r.start) / 1000)} min` : r.goal === 'wdh' ? `Wiederholung · ${r.gids.length - nOpen} von ${r.gids.length} Typen geschafft` : `${r.gids.length - nOpen} von ${r.gids.length} Typen sitzen`;
   const pill = (v, l, c = '') => `<div class="pill ${c}">${v}<small>${l}</small></div>`;
   return `<div class="spr">` + header(`⚡ Sprint · Aufgabe ${r.n + 1}`, r.back) + `
   <div class="sbar">${pill('🔥 ' + r.streak, 'SERIE', 'fire')}${pill('✓ ' + r.ok, 'RICHTIG')}${pill('✗ ' + r.bad, 'FALSCH')}${pill('↻ ' + r.due.length, 'KOMMT WIEDER')}</div>
@@ -5330,7 +5331,7 @@ function mountSprintRun() {
     Store.rec(task.gid, ok, task); r.n++; s.n++; r.ans += (Date.now() - r.tStart) / 1000;
     if (ok) {
       r.ok++; s.s++; r.streak++; r.best = Math.max(r.best, r.streak);
-      flash('ok', `<b>✓ Richtig</b>${r.goal === 'sitzt' ? (s.s >= SPR_GOAL ? 'Dieser Typ sitzt jetzt ✓' : `Noch ${SPR_GOAL - s.s}× richtig, dann sitzt der Typ.`) : `Serie: ${r.streak}`}`);
+      flash('ok', `<b>✓ Richtig</b>${r.goal === 'wdh' ? 'Typ wiederholt ✓' : r.goal === 'sitzt' ? (s.s >= SPR_GOAL ? 'Dieser Typ sitzt jetzt ✓' : `Noch ${SPR_GOAL - s.s}× richtig, dann sitzt der Typ.`) : `Serie: ${r.streak}`}`);
       box.querySelector('#solbox').innerHTML = md(solHTML(task, false));
     } else {
       r.bad++; s.bad++; s.s = 0; r.streak = 0; r.due.push({ gid: task.gid, at: r.n + 3 });
@@ -5345,10 +5346,10 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 /* ---------------------------------------------------------------- Ergebnis */
 function viewSprintDone() {
   const r = SPR.res; if (!r) return viewSprintHome();
-  const dur = (r.end - r.start) / 1000, tried = r.ok + r.bad, all = r.goal === 'sitzt' && sprOpen(r).length === 0;
+  const dur = (r.end - r.start) / 1000, tried = r.ok + r.bad, all = r.goal !== 'zeit' && sprOpen(r).length === 0;
   const dots = id => { const s = Store.d.g[id], l = s ? s.last : []; return `<span class="dots">${[0, 1, 2, 3, 4].map(i => `<i class="${i < l.length ? (l[i] ? 'on' : 'x') : ''}"></i>`).join('')}</span>`; };
   return `<div class="spr">` + header('Sprint-Ergebnis', subjHome()) + `
-  <div class="glass sect" style="text-align:center"><div class="score">${r.n} Aufgabe${r.n === 1 ? '' : 'n'}</div><div class="muted">in ${fmtMS(dur)} min · ${all ? 'alle Typen 3× richtig ✓' : r.goal === 'zeit' ? r.label : `${r.gids.length - sprOpen(r).length} von ${r.gids.length} Typen sitzen`}</div>
+  <div class="glass sect" style="text-align:center"><div class="score">${r.n} Aufgabe${r.n === 1 ? '' : 'n'}</div><div class="muted">in ${fmtMS(dur)} min · ${all ? (r.goal === 'wdh' ? `alle ${r.gids.length} Typen wiederholt ✓` : 'alle Typen 3× richtig ✓') : r.goal === 'zeit' ? r.label : `${r.gids.length - sprOpen(r).length} von ${r.gids.length} Typen ${r.goal === 'wdh' ? 'wiederholt' : 'sitzen'}`}</div>
   <div class="big3"><div>${tried ? Math.round(r.ok / tried * 100) : 0} %<small>Trefferquote</small></div><div>${r.n ? fmtMS(r.ans / r.n) : '–'}<small>Ø pro Aufgabe</small></div><div>🔥 ${r.best}<small>beste Serie</small></div></div>
   ${r.slow ? `<div class="small muted" style="margin-top:10px">${r.slow}× Zeit abgelaufen</div>` : ''}</div>
   <div class="glass sect" style="margin-top:14px"><h4>Dein Fortschritt</h4>
