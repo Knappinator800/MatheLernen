@@ -7199,8 +7199,8 @@ function calcQ() {
   return q ? `<div class="cq sp">${q.innerHTML}</div>` : `<b class="sp">🧮 Taschenrechner</b>`;
 }
 function calcRender() { let el = document.getElementById('calcbox'); if (!el) { el = document.createElement('div'); el.id = 'calcbox'; document.body.appendChild(el); } el.innerHTML = CALC.open ? calcHTML() : ''; }
-function calcOpen() { CALC.open = true; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); calcRender(); calcMakeRoom(); }
-function calcClose() { CALC.open = false; calcRender(); $app.style.paddingBottom = ''; }
+function calcOpen() { if (!CALC.open) ovOpened(); CALC.open = true; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); calcRender(); calcMakeRoom(); }
+function calcClose(fromBack) { const was = CALC.open; CALC.open = false; calcRender(); $app.style.paddingBottom = ''; if (was && fromBack === 'ui') ovClosedByUI(); }
 /* Platz schaffen: Seite bekommt unten Luft in Rechnerhöhe, Aufgabe + Antwortfeld rutschen in den sichtbaren Bereich */
 function calcMakeRoom() {
   const box = document.querySelector('#calcbox .calc'); if (!box) return;
@@ -7233,9 +7233,9 @@ function calcKey(k) {
     case 'TAKE': {
       const val = !isNaN(v) ? v : CALC.ans; if (val == null || isNaN(val)) break;
       if (!isNaN(v) && CALC.expr) { CALC.hist = calcPretty(CALC.expr) + ' = ' + fmtc(v, 8); CALC.ans = v; }
-      const inp = calcTargetInput(); if (!inp) { calcClose(); return; }
+      const inp = calcTargetInput(); if (!inp) { calcClose('ui'); return; }
       const d = +inp.dataset.dec; inp.value = isNaN(d) ? fmtc(val, 6).replace(/\./g, '') : fmt(val, d, false);
-      inp.dispatchEvent(new Event('input', { bubbles: true })); CALC.target = inp; calcClose();
+      inp.dispatchEvent(new Event('input', { bubbles: true })); CALC.target = inp; calcClose('ui');
       inp.classList.add('took'); setTimeout(() => inp.classList.remove('took'), 900); return;
     }
     default: CALC.expr += k;
@@ -7245,13 +7245,13 @@ function calcKey(k) {
 document.addEventListener('focusin', e => { const t = e.target; if (t.tagName === 'INPUT' && t.getAttribute('inputmode') === 'decimal' && $app.contains(t)) CALC.target = t; });
 document.addEventListener('click', e => {
   if (e.target.closest('[data-copen]')) { e.preventDefault(); calcOpen(); return; }
-  if (e.target.closest('[data-cclose]')) { e.preventDefault(); calcClose(); return; }
+  if (e.target.closest('[data-cclose]')) { e.preventDefault(); calcClose('ui'); return; }
   const k = e.target.closest('[data-ck]'); if (k) { e.preventDefault(); calcKey(k.dataset.ck); }
 });
 /* Rechner-Knopf nur bei Aufgaben anzeigen */
 function calcFab(show) {
   let f = document.getElementById('calcfab');
-  if (!show) { if (f) f.remove(); calcClose(); return; }
+  if (!show) { if (f) f.remove(); if (CALC.open && OV_DEPTH > 0) OV_DEPTH--; calcClose(); return; }
   if (!f) { f = document.createElement('button'); f.id = 'calcfab'; f.className = 'fab'; f.setAttribute('data-copen', '1'); f.setAttribute('aria-label', 'Taschenrechner'); f.textContent = '🧮'; document.body.appendChild(f); }
 }
 
@@ -7337,13 +7337,13 @@ function openExamModal(id) {
     <p class="muted small" style="margin:6px 0 14px">${s.title}</p>
     <input type="date" id="examdate" class="search" value="${cur}" style="color-scheme:dark">
     <div class="actions" style="margin-top:16px"><button class="btn pri grow" data-save>Speichern</button>${cur ? '<button class="btn" data-del>Entfernen</button>' : ''}</div></div>`;
-  const close = () => m.remove();
+  const close = () => closeModal(m);
   m.onclick = e => {
     if (e.target === m || e.target.closest('[data-close]')) return close();
     if (e.target.closest('[data-save]')) { const v = m.querySelector('#examdate').value; if (v) Uni.d.exams[id] = v; else delete Uni.d.exams[id]; Uni.save(); close(); render(); }
     if (e.target.closest('[data-del]')) { delete Uni.d.exams[id]; Uni.save(); close(); render(); }
   };
-  document.body.appendChild(m);
+  showModal(m);
 }
 
 "use strict";
@@ -7989,14 +7989,28 @@ function mountFormeln() {
 }
 
 /* ------------------------------------------------ Modal */
+/* ---------- Zurück-Taste (Handy) schließt zuerst Overlays: Formelsammlung, Tabelle, Dialoge, Taschenrechner ---------- */
+let OV_DEPTH = 0, OV_SKIP = 0;
+function ovOpened() { OV_DEPTH++; history.pushState({ ov: OV_DEPTH }, '', location.href); }
+function ovClosedByUI() { if (OV_DEPTH > 0) { OV_DEPTH--; OV_SKIP++; history.back(); } }
+function closeModal(m) { if (m && m.parentNode) { m.remove(); ovClosedByUI(); } }
+function showModal(m) { document.body.appendChild(m); ovOpened(); }
+window.addEventListener('popstate', () => {
+  if (OV_SKIP) { OV_SKIP--; return; }
+  if (OV_DEPTH <= 0) return;
+  OV_DEPTH--;
+  const ms = document.querySelectorAll('.modal');
+  if (ms.length) ms[ms.length - 1].remove();
+  else if (typeof CALC !== 'undefined' && CALC.open) calcClose(true);
+});
 function openFsSection(key) {
   const ref = FS_REF[key]; if (!ref) return;
   const f = FORMELN.find(x => x.id === FS_SECTION[ref[0]]); if (!f) return;
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = md(T`<div class="panel glass sheet" style="--acc:#fbbf24;--accb:#f97316"><div class="row"><h3 class="sp" style="margin:0;font-size:18px">${f.title} <span class="badge">S. ${f.pages}</span></h3><button class="ibtn" data-close>✕</button></div>${f.html}</div>`);
   const t = m.querySelector('#fsttab'); if (t) t.innerHTML = fstTableHTML();
-  m.onclick = e => { if (e.target === m || e.target.closest('[data-close]')) m.remove(); };
-  document.body.appendChild(m);
+  m.onclick = e => { if (e.target === m || e.target.closest('[data-close]')) closeModal(m); };
+  showModal(m);
   /* direkt zur genannten Formel springen und kurz hervorheben */
   const h = ref[2] && [...m.querySelectorAll('h3')].find(x => x.textContent.includes(ref[2]));
   if (h) { const panel = m.querySelector('.panel'); panel.scrollTop = h.offsetTop - 12; h.classList.add('flashhl'); }
@@ -8007,8 +8021,8 @@ function openModal(kind) {
   m.innerHTML = T`<div class="panel glass"><div class="row"><h3 class="sp" style="margin:0">Standardnormalverteilung \(F_{St}(z) = P(Z \le z)\)</h3><button class="ibtn" data-close>✕</button></div>
   <p class="muted small">Für negative \(z\): \(F_{St}(-z) = 1 - F_{St}(z)\). Zeile: erste Nachkommastelle, Spalte: zweite.</p>${fstTableHTML()}</div>`;
   m.innerHTML = md(m.innerHTML);
-  m.onclick = e => { if (e.target === m || e.target.closest('[data-close]')) m.remove(); };
-  document.body.appendChild(m);
+  m.onclick = e => { if (e.target === m || e.target.closest('[data-close]')) closeModal(m); };
+  showModal(m);
 }
 
 /* ------------------------------------------------ Router */
