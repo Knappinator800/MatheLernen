@@ -1204,7 +1204,7 @@ G('pq', 'f-null', 'p-q-Formel', () => {
   let r1, r2; do { r1 = R(-8, 8); r2 = R(-8, 8); } while (r1 >= r2);
   const p = -(r1 + r2), q = r1 * r2;
   return {
-    q: T`Bestimme die Nullstellen von \[f(x) = ${polyTeX([q, p, 1])}\] (kleinere Nullstelle zuerst).`,
+    q: T`Bestimme die Nullstellen von \[f(x) = ${polyTeX([q, p, 1])}\] (Reihenfolge egal).`,
     fields: [num(T`\(x_1 =\)`, r1, 2), num(T`\(x_2 =\)`, r2, 2)],
     sol: T`p-q-Formel mit \(p = ${ntc(p)}\), \(q = ${ntc(q)}\):
 \[x_{1/2} = -\frac{${ntc(p)}}{2} \pm \sqrt{\left(\frac{${ntc(p)}}{2}\right)^2 - ${par(q)}} = ${ntc(-p / 2)} \pm \sqrt{${ntc(p * p / 4 - q)}} = ${ntc(-p / 2)} \pm ${ntc((r2 - r1) / 2)}\]
@@ -1215,7 +1215,7 @@ G('abc', 'f-null', 'a-b-c-Formel', () => {
   let a, r1, r2; do { a = pick([2, -2, 3, 4, -1, 2]); r1 = R(-10, 10) / 2; r2 = R(-10, 10) / 2; } while (r1 >= r2 || (a * (r1 + r2)) % 1 || (a * r1 * r2) % 1);
   const b = -a * (r1 + r2), c = a * r1 * r2, D = b * b - 4 * a * c;
   return {
-    q: T`Löse die Gleichung \[${polyTeX([c, b, a])} = 0\] (kleinere Lösung zuerst).`,
+    q: T`Löse die Gleichung \[${polyTeX([c, b, a])} = 0\] (Reihenfolge egal).`,
     fields: [num(T`\(x_1 =\)`, r1, 2), num(T`\(x_2 =\)`, r2, 2)],
     sol: T`a-b-c-Formel mit \(a = ${ntc(a)}\), \(b = ${ntc(b)}\), \(c = ${ntc(c)}\):
 \[x_{1/2} = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a} = \frac{${ntc(-b)} \pm \sqrt{${ntc(D)}}}{${ntc(2 * a)}} = \frac{${ntc(-b)} \pm ${ntc(Math.sqrt(D))}}{${ntc(2 * a)}}\]
@@ -1229,7 +1229,7 @@ G('polydiv', 'f-null', 'Polynomdivision', () => {
   const lo = Math.min(r2, r3), hi = Math.max(r2, r3);
   const g = [r2 * r3, -(r2 + r3), 1];
   return {
-    q: T`Das Polynom \[f(x) = ${polyTeX(c)}\] hat die Nullstelle \(x_1 = ${ntc(r1)}\). Bestimme die beiden weiteren Nullstellen (kleinere zuerst).`,
+    q: T`Das Polynom \[f(x) = ${polyTeX(c)}\] hat die Nullstelle \(x_1 = ${ntc(r1)}\). Bestimme die beiden weiteren Nullstellen (Reihenfolge egal).`,
     fields: [num(T`\(x_2 =\)`, lo, 2), num(T`\(x_3 =\)`, hi, 2)],
     sol: T`Polynomdivision:
 \[\left(${polyTeX(c)}\right) : (${minus('x', r1)}) = ${polyTeX(g)}\]
@@ -1990,7 +1990,7 @@ G('ausklammern', 'f-null', 'Nullstellen durch Ausklammern', () => {
   const a = pick([1, 2, -1]), c = [0, a * r1 * r2, -a * (r1 + r2), a];
   const roots = [0, r1, r2].sort((x, y) => x - y);
   return {
-    q: T`Bestimme alle Nullstellen von \(f(x) = ${polyTeX(c)}\) (aufsteigend).`,
+    q: T`Bestimme alle Nullstellen von \(f(x) = ${polyTeX(c)}\) (Reihenfolge egal).`,
     fields: [num(T`\(x_1 =\)`, roots[0], 2), num(T`\(x_2 =\)`, roots[1], 2), num(T`\(x_3 =\)`, roots[2], 2)],
     sol: T`\(x\) ausklammern: \(f(x) = x\cdot(${polyTeX([a * r1 * r2, -a * (r1 + r2), a])})\). Also \(x = 0\) und p-q-Formel für die Klammer: \(x = ${r1}\), \(x = ${r2}\).`
   };
@@ -1999,7 +1999,7 @@ G('biquad', 'f-null', 'Biquadratische Gleichung (Substitution)', () => {
   let u1, u2; do { u1 = pick([1, 4, 9, 16, 25]); u2 = pick([1, 4, 9, 16, 25, 36]); } while (u1 >= u2);
   const p = -(u1 + u2), q = u1 * u2;
   return {
-    q: T`Bestimme die positiven Nullstellen von \(f(x) = x^4 ${plusTerm(p)}x^2 ${plusTerm(q)}\) (kleinere zuerst).`,
+    q: T`Bestimme die positiven Nullstellen von \(f(x) = x^4 ${plusTerm(p)}x^2 ${plusTerm(q)}\) (Reihenfolge egal).`,
     fields: [num(T`\(x_1 =\)`, Math.sqrt(u1), 2), num(T`\(x_2 =\)`, Math.sqrt(u2), 2)],
     sol: T`Substitution \(u = x^2\): \(u^2 ${plusTerm(p)}u ${plusTerm(q)} = 0 \Rightarrow u = ${u1}\) oder \(u = ${u2}\). Rücksubstitution: \(x = \pm${Math.sqrt(u1)}\), \(x = \pm${Math.sqrt(u2)}\). Insgesamt 4 Nullstellen.`
   };
@@ -2025,7 +2025,7 @@ G('rationalnull', 'f-null', 'Gebrochen rationale Funktion', () => {
   let r1, r2, pol; do { r1 = R(-6, 6); r2 = R(-6, 6); pol = R(-5, 5); } while (r1 === r2 || pol === r1 || pol === r2);
   const lo = Math.min(r1, r2), hi = Math.max(r1, r2);
   return {
-    q: T`Bestimme die Nullstellen (aufsteigend) und die Polstelle von \[f(x) = \frac{${polyTeX([r1 * r2, -(r1 + r2), 1])}}{${minus('x', pol)}}\]`,
+    q: T`Bestimme die Nullstellen (Reihenfolge egal) und die Polstelle von \[f(x) = \frac{${polyTeX([r1 * r2, -(r1 + r2), 1])}}{${minus('x', pol)}}\]`,
     fields: [num(T`\(x_1 =\)`, lo, 2), num(T`\(x_2 =\)`, hi, 2), num('Polstelle bei x =', pol, 2)],
     sol: T`Nullstellen des Zählers: \(x = ${lo}\), \(x = ${hi}\) (Nenner dort \(\ne 0\)). Nullstelle des Nenners: \(x = ${pol}\) – dort liegt eine Polstelle.`
   };
@@ -4178,12 +4178,12 @@ G3('betrag', 'g-grund', 'Betragsgleichung', () => {
   do { a = pick([1, 2, 3, 4, -2]); b = R(-9, 9); c = R(1, 12); x1 = (c - b) / a; x2 = (-c - b) / a; } while (!b || Math.abs(x1 * 4 - Math.round(x1 * 4)) > 1e-9 || Math.abs(x2 * 4 - Math.round(x2 * 4)) > 1e-9);
   const [lo, hi] = [Math.min(x1, x2), Math.max(x1, x2)], L = T`${a === 1 ? '' : a === -1 ? '-' : a}x ${b < 0 ? '- ' + -b : '+ ' + b}`;
   return {
-    q: T`Löse die Betragsgleichung \[|${L}| = ${c}\] Gib beide Lösungen an (kleinere zuerst).`,
+    q: T`Löse die Betragsgleichung \[|${L}| = ${c}\] Gib beide Lösungen an (Reihenfolge egal).`,
     fields: [num(T`\(x_1 =\)`, lo, 2), num(T`\(x_2 =\)`, hi, 2)],
     sol: T`Zwei Fälle: \(${L} = ${c}\Rightarrow x = ${ntc(x1, 4)}\) und \(${L} = -${c}\Rightarrow x = ${ntc(x2, 4)}\).`,
     steps: [S('Fall 1: Inhalt positiv', T`${L} = ${c}`, [num(T`\(x =\)`, x1, 2)], T`\(x = \frac{${c} - ${par(b)}}{${a}}\)`),
       S('Fall 2: Inhalt negativ', T`${L} = -${c}`, [num(T`\(x =\)`, x2, 2)], T`\(x = \frac{-${c} - ${par(b)}}{${a}}\)`),
-      S('Sortieren', '', [num(T`\(x_1 =\)`, lo, 2), num(T`\(x_2 =\)`, hi, 2)], 'kleinere Lösung zuerst')]
+      S('Sortieren', '', [num(T`\(x_1 =\)`, lo, 2), num(T`\(x_2 =\)`, hi, 2)], 'Reihenfolge egal')]
   };
 }, { st: true });
 G3('bruchgl', 'g-grund', 'Bruchgleichung', () => {
@@ -5319,7 +5319,7 @@ function mountSprintRun() {
   box.querySelector('#send').onclick = sprFinish;
   chk.onclick = () => {
     if (r.phase === 'fb') { if (sprDone(r)) return sprFinish(); sprNext(); render(); window.scrollTo(0, 0); return; }
-    const res = readAnswers(task, box).map((a, i) => grade(task.fields[i], a));
+    const res = gradeFields(task.fields, readAnswers(task, box));
     showGrading(task, box, res);
     const ok = res.every(x => x.st !== 'bad'), s = r.st[task.gid];
     Store.rec(task.gid, ok); r.n++; s.n++; r.ans += (Date.now() - r.tStart) / 1000;
@@ -6589,7 +6589,7 @@ G3('goodwill', 'e-immat', 'Goodwill aus einer Übernahme', () => {
   const vw = rA(20, 200, 1) * 100000, sch = Math.round(vw * R(30, 70) / 100 / 100000) * 100000, sr = rA(0, 30, 1) * 100000, mk = rA(0, 20, 1) * 100000, nv = vw + sr + mk - sch, kp = nv + rA(-5, 40, 1) * 100000, gw = kp - nv;
   return {
     q: T`Ein Unternehmen erwirbt 100 % der Z GmbH für ${E(kp)}. Buchwerte der Z: Vermögenswerte ${E(vw)}, Schulden ${E(sch)}. In der Kaufpreisallokation zeigen sich stille Reserven in Sachanlagen von ${E(sr)} und ein bisher nicht bilanzierter Markenname mit Fair Value ${E(mk)}. Wie hoch ist das neu bewertete Nettovermögen und der ${gw >= 0 ? 'Goodwill' : 'Badwill'}?${bookHint}`,
-    fields: [numE('Nettovermögen (FV) =', nv), numE(gw >= 0 ? 'Goodwill =' : 'Badwill (Ertrag) =', Math.abs(gw)), gw >= 0 ? BOOK([['Nettovermögen', nv], ['Goodwill', gw]], [['Kasse', kp]], ['Goodwill ' + A(kp - (vw - sch)), 'Nettovermögen ' + A(vw - sch)]) : BOOK([['Nettovermögen', nv]], [['Kasse', kp], ['Sonstige betriebliche Erträge', -gw]], ['Goodwill ' + A(-gw), 'Nettovermögen ' + A(vw - sch)])],
+    fields: [numE('Nettovermögen (FV) =', nv), numE(gw >= 0 ? 'Goodwill =' : 'Badwill (Ertrag) =', Math.abs(gw)), gw >= 0 ? BOOK([['Nettovermögen', nv], ['Goodwill', gw]], [['Kasse', kp]], ['Goodwill ' + A(kp - (vw - sch)), 'Nettovermögen ' + A(vw - sch), 'Bank ' + A(kp), 'Goodwill ' + A(kp)]) : BOOK([['Nettovermögen', nv]], [['Kasse', kp], ['Sonstige betriebliche Erträge', -gw]], ['Goodwill ' + A(-gw), 'Nettovermögen ' + A(vw - sch)])],
     sol: T`Nettovermögen = ${A(vw)} − ${A(sch)} + stille Reserven ${A(sr)} + Marke ${A(mk)} = ${A(nv)}. ${gw >= 0 ? `Goodwill = ${A(kp)} − ${A(nv)} = ${A(gw)}` : `Kaufpreis < Nettovermögen → Badwill ${A(-gw)} als Ertrag (nach nochmaliger Prüfung)`}. Roh-Goodwill auf Buchwertbasis wäre ${A(kp - (vw - sch))}.`,
     steps: [S('Buchwert des Eigenkapitals', 'Vermögenswerte − Schulden', [numE('Buch-EK =', vw - sch)], ''), S('Kaufpreisallokation', '+ stille Reserven + nicht bilanzierte identifizierbare VW', [numE('Nettovermögen (FV) =', nv)], 'z. B. Marken, Kundenbeziehungen'), S('Goodwill', 'Kaufpreis − Nettovermögen', [numE(gw >= 0 ? 'Goodwill =' : 'Badwill (Ertrag) =', Math.abs(gw))], '')]
   };
@@ -7471,8 +7471,26 @@ function chooseGen(list) {
   const w = list.map(g => { const s = Store.d.g[g.id]; if (!s || !s.last.length) return 3; return 1 + 3 * (1 - sum(s.last) / s.last.length); });
   let x = Math.random() * sum(w); for (let i = 0; i < list.length; i++) { x -= w[i]; if (x <= 0) return list[i]; } return list[list.length - 1];
 }
+/* Lösungsmengen (x₁, x₂, …): Reihenfolge der Eingabe egal */
+const SET_LAB = /^\\\(x_\{?\d\}? =\\\)$/;
+function markSets(t) {
+  if (!/zuerst|aufsteigend|Reihenfolge egal/.test(t.q || '')) return t;
+  const mark = fs => { const xs = fs.filter(f => f.type === 'num' && SET_LAB.test(f.label || '')); if (xs.length > 1) xs.forEach(f => f.set = 1); };
+  mark(t.fields); (t.steps || []).forEach(s => mark(s.f)); return t;
+}
+function gradeFields(fields, answers) {
+  let res = fields.map((f, i) => grade(f, answers[i]));
+  const idx = fields.map((f, i) => i).filter(i => fields[i].set && fields[i].type === 'num'); if (idx.length < 2 || idx.length > 4) return res;
+  const perms = a => a.length < 2 ? [a] : a.flatMap((x, i) => perms(a.slice(0, i).concat(a.slice(i + 1))).map(p => [x].concat(p)));
+  const score = rs => rs.filter(r => r.st === 'ok').length * 2 + rs.filter(r => r.st === 'near').length;
+  let best = null, bs = -1;
+  for (const p of perms(idx)) { const rs = idx.map((k, j) => grade(Object.assign({}, fields[k], { ans: fields[p[j]].ans }), answers[k])), sc = score(rs); if (sc > bs) { bs = sc; best = p; } }
+  const ans = best.map(k => fields[k].ans);
+  idx.forEach((k, j) => { fields[k] = Object.assign({}, fields[k], { ans: ans[j] }); });
+  return fields.map((f, i) => grade(f, answers[i]));
+}
 function newTask(gen) {
-  for (let i = 0; i < 20; i++) { try { const t = gen.f(); t.gid = gen.id; return t; } catch (e) { console.error(gen.id, e); } }
+  for (let i = 0; i < 20; i++) { try { const t = gen.f(); t.gid = gen.id; return markSets(t); } catch (e) { console.error(gen.id, e); } }
 }
 
 /* ---------- Felder rendern ---------- */
@@ -7617,7 +7635,7 @@ function normalRender(box) {
   box.querySelector('#skip').onclick = nextPractice;
   box.querySelector('#chk').onclick = () => {
     if (cur.done) return nextPractice();
-    const res = readAnswers(cur, box).map((a, i) => grade(cur.fields[i], a));
+    const res = gradeFields(cur.fields, readAnswers(cur, box));
     showGrading(cur, box, res);
     const ok = res.every(r => r.st !== 'bad'); Store.rec(cur.gid, ok);
     box.querySelector('#solbox').innerHTML = solHTML(cur, !ok || GEN_BY_ID[cur.gid].az);
@@ -7660,7 +7678,7 @@ function stepRender(box) {
   const advance = () => { st.si++; st.tries = 0; st.tip = false; st.draft = null; st.res = null; if (st.si >= steps.length) Store.rec(cur.gid, !st.helped.some(Boolean)); stepRender(box); };
   q('chk').onclick = () => {
     if (fin) return nextPractice();
-    const k = st.si, ans = steps[k].f.map((f, j) => readField(f, off[k] + j, box)), res = steps[k].f.map((f, j) => grade(f, ans[j]));
+    const k = st.si, ans = steps[k].f.map((f, j) => readField(f, off[k] + j, box)), res = gradeFields(steps[k].f, ans);
     if (res.every(r => r.st !== 'bad')) { st.vals[k] = ans; advance(); }
     else { st.tries++; st.draft = ans; st.res = res; stepRender(box); }
   };
@@ -7849,7 +7867,7 @@ function mountTestRun() {
 function finishTest() {
   let pts = 0;
   TestState.items.forEach(it => {
-    it.res = it.task.fields.map((f, i) => grade(f, it.ans ? it.ans[i] : null));
+    it.res = gradeFields(it.task.fields, it.task.fields.map((f, i) => it.ans ? it.ans[i] : null));
     const ok = it.res.every(r => r.st !== 'bad'); Store.rec(it.task.gid, ok);
     pts += it.res.filter(r => r.st !== 'bad').length / it.res.length;
   });
