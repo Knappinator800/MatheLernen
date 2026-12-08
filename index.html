@@ -269,6 +269,26 @@ table.tk td{font-size:13.5px}
 .ttimer{margin-left:auto;margin-right:8px;padding:5px 10px;border-radius:12px;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;background:rgba(251,191,36,.15);border:1px solid rgba(251,191,36,.5);color:#fde68a;white-space:nowrap}
 .ttimer.warn{background:rgba(248,113,113,.18);border-color:rgba(248,113,113,.6);color:#fecaca;animation:tpulse 1.6s infinite}
 @keyframes tpulse{50%{opacity:.6}}
+/* ---------- Sprint ---------- */
+.spr{--acc:#fb923c;--accb:#f472b6}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mini .btn{flex-direction:column;align-items:flex-start;text-align:left;padding:11px 12px;font-size:14px;line-height:1.25}.mini .btn small{font-weight:500;font-size:11.5px;color:var(--muted);margin-top:3px}.mini .btn:disabled{opacity:.45}
+.rl{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--line);font-size:15px;cursor:pointer}.rl:first-of-type{border-top:0}
+.rl .rd{flex:0 0 20px;height:20px;border-radius:50%;border:2px solid var(--muted);box-sizing:border-box}.rl.on .rd{border:6px solid #fb923c}.rl .n,.ck .n{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap;padding-left:8px}.rl .pr{font-size:12px;color:var(--muted)}
+.ck{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line);font-size:14.5px;cursor:pointer}
+.ck .b{flex:0 0 20px;height:20px;border-radius:6px;border:2px solid var(--muted);display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:transparent;box-sizing:border-box}
+.ck.on .b{background:linear-gradient(135deg,var(--acc),var(--accb));border-color:transparent;color:#0b1020}.ck.nob{cursor:default}
+.lvl{display:inline-block;font-size:11px;padding:2px 7px;border-radius:8px;margin-left:4px;vertical-align:middle;white-space:nowrap}.lvl.k{background:rgba(52,211,153,.18);color:#6ee7b7}.lvl.m{background:rgba(96,165,250,.18);color:#93c5fd}.lvl.l{background:rgba(244,114,182,.18);color:#f9a8d4}
+.row2{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;font-size:14px}
+.sbar{display:flex;gap:8px;margin:12px 0 10px}.sbar .pill{flex:1;text-align:center;padding:8px 2px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--line);font-weight:700;font-size:15px}.sbar .pill small{display:block;font-weight:500;font-size:10px;color:var(--muted);letter-spacing:.02em}.pill.fire{background:rgba(251,146,60,.15);border-color:rgba(251,146,60,.5);color:#fdba74}
+.tbar{height:8px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}.tbar i{display:block;height:100%;background:linear-gradient(90deg,#34d399,#fbbf24);transition:width .25s linear}.tbar i.late{background:linear-gradient(90deg,#fbbf24,#f87171)}
+.tlab{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--muted);margin:7px 0 12px;gap:8px}
+.sflash{text-align:left;border-radius:16px;padding:13px 15px;margin-top:12px;font-size:14px;line-height:1.45}.sflash b{display:block;font-size:16px;margin-bottom:3px}
+.sflash.ok{background:rgba(52,211,153,.13);border:1px solid rgba(52,211,153,.5)}.sflash.bad{background:rgba(248,113,113,.13);border:1px solid rgba(248,113,113,.5)}.sflash.slow{background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.5)}
+.big3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.big3 div{padding:10px 4px;border-radius:14px;background:rgba(255,255,255,.06);font-weight:800;font-size:19px}.big3 small{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+.pb{margin:12px 0}.pb .h{display:flex;justify-content:space-between;gap:10px;font-size:14px}.pb .h b{white-space:nowrap}.pb .bar{position:relative;height:10px;border-radius:9px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}.pb .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px}.pb .old{background:rgba(255,255,255,.3)}.pb .new{background:linear-gradient(90deg,#fb923c,#f472b6)}
+.dots{display:inline-flex;gap:4px}.dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.15)}.dots i.on{background:#34d399}.dots i.x{background:#f87171}
+.seg .spr-b{color:#fdba74}
+.spr-btn{--acc:#fb923c;--accb:#f472b6}
 </style>
 </head>
 <body>
@@ -1303,9 +1323,11 @@ G('drules', 'f-abl', 'Ableitungsregeln (Wert an einer Stelle)', () => {
   let f, fd, fT, fdT, x0, rule;
   if (type === 'prod') {
     const a = R(1, 3), n = R(1, 2), k = pick([-1, 1, 2, 0.5]); x0 = pick([0, 1, -1, 2]);
-    fT = T`${a === 1 ? '' : a}x^{${n}}\,e^{${ntc(k)}x}`; f = x => a * x ** n * Math.exp(k * x);
+    const xp = m => m === 1 ? 'x' : `x^{${m}}`, ek = k === 1 ? 'e^{x}' : k === -1 ? 'e^{-x}' : `e^{${ntc(k)}x}`;
+    fT = T`${a === 1 ? '' : a}${xp(n)}\,${ek}`; f = x => a * x ** n * Math.exp(k * x);
     fd = x => a * Math.exp(k * x) * (n * x ** (n - 1) + k * x ** n);
-    fdT = T`${a === 1 ? '' : a + T`\cdot`}\left(${n === 1 ? '' : n}x^{${n - 1}}\,e^{${ntc(k)}x} + ${ntc(k)}\,x^{${n}}\,e^{${ntc(k)}x}\right)`; rule = 'Produktregel';
+    const t1 = n === 1 ? ek : `2x\\,${ek}`, t2 = `${Math.abs(k) === 1 ? '' : ntc(Math.abs(k)) + '\\,'}${xp(n)}\\,${ek}`;
+    fdT = T`${a === 1 ? '' : a + T`\cdot`}\left(${t1} ${k < 0 ? '-' : '+'} ${t2}\right)`; rule = 'Produktregel';
   } else if (type === 'chain') {
     const b = pick([2, 3, -1, -2]), c = R(-3, 4), n = R(3, 5); x0 = R(-1, 2);
     fT = T`(${polyTeX([c, b])})^{${n}}`; f = x => (b * x + c) ** n; fd = x => n * b * (b * x + c) ** (n - 1);
@@ -5148,8 +5170,207 @@ function startExam() {
   saveTest(); location.hash = '#/test/run';
 }
 const examCard = () => `<div class="glass kcard k4" style="margin-top:14px;border-color:var(--acc)" data-go="#/klausur">
-    <div class="row"><div class="ico" style="font-size:22px">📝</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Probeklausur <span class="neu">NEU</span></h3>
+    <div class="row"><div class="ico" style="font-size:22px">📝</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Probeklausur</h3>
     <div class="sub">Aufbau wie die Altklausuren · Wahr/Falsch, Funktionen, Finanzen, Statistik</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div></div>`;
+
+"use strict";
+/* ================= Sprint-Modus =================
+   Ein Unterthema → einige Aufgabentypen → schnell üben. Falsche Aufgaben kommen nach 3 Aufgaben mit
+   neuen Zahlen wieder, bis jeder Typ 3× hintereinander richtig ist (oder 15 Minuten um sind).
+   Lange Aufgaben werden verkürzt (nur Endergebnis). Zählt in den normalen Fortschritt (Store.rec). */
+const SPR_T = { k: 30, m: 120, l: 300 }, SPR_LV = { k: 'kurz', m: 'mittel', l: 'lang' }, SPR_GOAL = 3, SPR_MIN = 15;
+const SPR_LV_FIX = { f2schluss: 'm', streuwahl: 'm', reggraph: 'm', gewinnaufstellen: 'm', praktiker: 'm', yield2: 'm' };
+const SPR = { run: null, res: null, sel: {} };
+let SPR_TIMER = null, SPR_HID = 0;
+const sprPref = () => { try { return Object.assign({ tempo: 'klausur', goal: 'sitzt' }, JSON.parse(sessionStorage.getItem('spr-pref') || '{}')); } catch (e) { return { tempo: 'klausur', goal: 'sitzt' }; } };
+const setSprPref = (k, v) => { const p = sprPref(); p[k] = v; sessionStorage.setItem('spr-pref', JSON.stringify(p)); };
+function genLevel(g) {
+  if (g._lv) return g._lv;
+  let lv = SPR_LV_FIX[g.id] || (g.mcq ? 'k' : null);
+  if (!lv) { try { const t = g.f(); lv = t.fields.every(f => f.type === 'mc' || f.type === 'multi') ? 'k' : (t.fields.length >= 3 || (hasSteps(g) && stepsOf(t).length >= 3)) ? 'l' : 'm'; } catch (e) { lv = 'm'; } }
+  return g._lv = lv;
+}
+const genProg = id => { const s = Store.d.g[id]; return s && s.last.length ? sum(s.last) / 5 : 0; };
+const lvChip = lv => `<span class="lvl ${lv}">${SPR_LV[lv]}</span>`;
+const sprTopics = () => TOPICS.filter(t => chSubj(chapterOf(t.ch)) === SUBJ && !isLexT(t.id) && gensOf(t.id).some(g => !g.az));
+const sprGens = tid => gensOf(tid).filter(g => !g.az);
+const sprWrong = () => GENS.filter(g => !g.az && genSubj(g) === SUBJ && !isLexT(g.topic)).filter(g => { const s = Store.d.g[g.id]; return s && s.last.length && s.last[s.last.length - 1] === 0; }).sort((a, b) => genProg(a.id) - genProg(b.id)).slice(0, 5).map(g => g.id);
+const sprAk = () => GENS.filter(g => g.ak && !g.az && genSubj(g) === SUBJ).map(g => g.id);
+const fmtMS = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+/* ---------------------------------------------------------------- Schritt 1: Unterthema wählen */
+function viewSprintHome() {
+  const chs = subjChapters().filter(c => sprTopics().some(t => t.ch === c.id));
+  let ch = +(sessionStorage.getItem('spr-ch-' + SUBJ) || 0); if (!chs.some(c => c.id === ch)) ch = chs[0] ? chs[0].id : 0;
+  const ts = sprTopics().filter(t => t.ch === ch), sel = sessionStorage.getItem('spr-t-' + SUBJ) || '';
+  const nW = sprWrong().length, nA = sprAk().length;
+  return `<div class="spr">` + header('⚡ Sprint', subjHome()) + `
+  <div class="mini">${`<button class="btn" data-sq="fehler" ${nW ? '' : 'disabled'}>↻ Fehler-Sprint<small>${nW ? `${nW} Typ${nW > 1 ? 'en' : ''} zuletzt falsch` : 'keine offenen Fehler'}</small></button>`}${nA ? `<button class="btn" data-sq="ak">📝 Altklausur-Sprint<small>Klausurtypen gemischt · 15 min</small></button>` : ''}</div>
+  <div class="glass sect" style="margin-top:14px"><h4>Kapitel</h4><div class="chips">${chs.map(c => `<button class="tog ${c.id === ch ? 'on' : ''}" data-sch="${c.id}">${c.short}</button>`).join('')}</div>
+  <h4 style="margin-top:16px">Welches Unterthema?</h4>
+  ${ts.map(t => `<div class="rl ${t.id === sel ? 'on' : ''}" data-st="${t.id}"><span class="rd"></span><span>${t.nr} ${t.title}<span class="pr"> · ${Math.round(topicProgress(t.id) * 100)} %</span></span><span class="n">${sprGens(t.id).length} Typen</span></div>`).join('')}</div>
+  <div class="actions"><button class="btn pri grow" id="sgo" ${ts.some(t => t.id === sel) ? '' : 'disabled'}>Weiter ${ICONS.next}</button></div>
+  <p class="small muted" style="margin-top:12px">Ein Sprint übt wenige Aufgabentypen schnell hintereinander. Falsche Aufgaben kommen mit neuen Zahlen wieder, bis sie 3× in Folge sitzen. Zählt in deinen Fortschritt.</p></div>`;
+}
+function mountSprintHome() {
+  $app.querySelectorAll('[data-sch]').forEach(b => b.onclick = () => { sessionStorage.setItem('spr-ch-' + SUBJ, b.dataset.sch); render(); });
+  $app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { sessionStorage.setItem('spr-t-' + SUBJ, b.dataset.st); $app.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); document.getElementById('sgo').disabled = false; });
+  document.getElementById('sgo').onclick = () => { const t = sessionStorage.getItem('spr-t-' + SUBJ); if (t) location.hash = '#/sprint/' + t; };
+  $app.querySelectorAll('[data-sq]').forEach(b => b.onclick = () => b.dataset.sq === 'fehler' ? sprintStart(sprWrong(), { label: 'Fehler-Sprint' }) : sprintStart(sprAk(), { goal: 'zeit', label: 'Altklausur-Sprint' }));
+}
+
+/* ---------------------------------------------------------------- Schritt 2: Typen wählen */
+function viewSprintSetup(tid, q) {
+  const t = topicOf(tid); if (!t || isLexT(tid)) return viewSprintHome();
+  const gs = sprGens(tid);
+  if (!SPR.sel[tid] || q.g) SPR.sel[tid] = q.g && GEN_BY_ID[q.g] ? [q.g] : gs.slice().sort((a, b) => genProg(a.id) - genProg(b.id)).slice(0, 3).map(g => g.id);
+  const sel = SPR.sel[tid], pf = sprPref();
+  return `<div class="spr">` + header('⚡ ' + t.title, '#/sprint') + `
+  <div class="glass sect"><h4>Aufgabentypen <span class="small muted" style="font-weight:500">– ${q.g ? 'dein gewählter Typ ist markiert' : 'deine 3 schwächsten sind vorgewählt'}</span></h4>
+  ${gs.map(g => `<div class="ck ${sel.includes(g.id) ? 'on' : ''}" data-sg="${g.id}"><span class="b">✓</span><span>${esc(g.title)} ${lvChip(genLevel(g))}</span><span class="n">${Math.round(genProg(g.id) * 100)} %</span></div>`).join('')}
+  <div class="row2"><span>Zeit</span><div class="chips"><button class="tog ${pf.tempo === 'klausur' ? 'on' : ''}" data-sp="tempo:klausur">Klausurtempo</button><button class="tog ${pf.tempo === 'frei' ? 'on' : ''}" data-sp="tempo:frei">ohne Limit</button></div></div>
+  <div class="row2"><span>Ziel</span><div class="chips"><button class="tog ${pf.goal === 'sitzt' ? 'on' : ''}" data-sp="goal:sitzt">bis alles 3× sitzt</button><button class="tog ${pf.goal === 'zeit' ? 'on' : ''}" data-sp="goal:zeit">${SPR_MIN} min</button></div></div>
+  <p class="small muted" style="margin-top:10px">Klausurtempo: ${lvChip('k')} 30 s · ${lvChip('m')} 2 min · ${lvChip('l')} 5 min pro Aufgabe. Abgelaufen zählt nicht als falsch – die Aufgabe kommt nochmal. Lange Aufgaben fragen im Sprint nur das Endergebnis ab.</p></div>
+  <div class="actions"><button class="btn pri grow" id="sstart" ${sel.length ? '' : 'disabled'}>⚡ Start · ${sel.length} Typ${sel.length === 1 ? '' : 'en'}</button></div></div>`;
+}
+function mountSprintSetup(tid) {
+  const sel = SPR.sel[tid] || [], btn = document.getElementById('sstart'); if (!btn) return;
+  const upd = () => { btn.disabled = !sel.length; btn.textContent = `⚡ Start · ${sel.length} Typ${sel.length === 1 ? '' : 'en'}`; };
+  $app.querySelectorAll('[data-sg]').forEach(r => r.onclick = () => { const id = r.dataset.sg, i = sel.indexOf(id); if (i >= 0) sel.splice(i, 1); else sel.push(id); r.classList.toggle('on', i < 0); upd(); });
+  $app.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { const [k, v] = b.dataset.sp.split(':'); setSprPref(k, v); b.parentNode.querySelectorAll('.tog').forEach(x => x.classList.toggle('on', x === b)); });
+  btn.onclick = () => sprintStart(sel.slice(), { tid });
+}
+
+/* ---------------------------------------------------------------- Ablauf */
+function sprintStart(gids, o = {}) {
+  gids = [...new Set(gids)].filter(id => GEN_BY_ID[id] && !GEN_BY_ID[id].az); if (!gids.length) return;
+  const pf = sprPref(), tids = [...new Set(gids.map(id => GEN_BY_ID[id].topic))];
+  SPR.run = { gids, tids, goal: o.goal || pf.goal, tempo: pf.tempo, label: o.label || (o.tid ? topicOf(o.tid).title : 'Sprint'), back: o.tid ? '#/sprint/' + o.tid : '#/sprint',
+    start: Date.now(), n: 0, ok: 0, bad: 0, slow: 0, streak: 0, best: 0, ans: 0, st: Object.fromEntries(gids.map(id => [id, { s: 0, n: 0, bad: 0 }])), due: [], last: null,
+    before: Object.fromEntries(tids.map(t => [t, topicProgress(t)])), task: null, phase: 'ask', subj: SUBJ };
+  SPR.res = null; sprNext(); location.hash = '#/sprint/run';
+}
+function sprShort(task) {   /* lange Aufgaben: nur Endergebnis (bei Entscheidung + vorletzter Wert) */
+  const f = task.fields, n = f.length; if (n <= 2) return task;
+  const last = f[n - 1]; task.fields = (last.type === 'mc' || last.type === 'multi') ? [f[n - 2], last] : [last]; task.short = true; return task;
+}
+function sprOpen(r) { return r.gids.filter(id => r.goal === 'zeit' || r.st[id].s < SPR_GOAL); }
+function sprNext() {
+  const r = SPR.run, open = sprOpen(r);
+  let id = null; const due = r.due.find(d => d.at <= r.n && open.includes(d.gid));
+  if (due) id = due.gid;
+  else {
+    let c = open.filter(g => g !== r.last); if (!c.length) c = open;
+    const nd = c.filter(g => !r.due.some(d => d.gid === g)); if (nd.length) c = nd;
+    if (r.goal === 'zeit') id = chooseGen(c.map(g => GEN_BY_ID[g])).id;
+    else { const m = Math.min(...c.map(g => r.st[g].s)); id = pick(c.filter(g => r.st[g].s === m)); }
+  }
+  r.due = r.due.filter(d => d.gid !== id); r.last = id;
+  const g = GEN_BY_ID[id]; r.task = sprShort(newTask(g)); r.lv = genLevel(g); r.phase = 'ask'; r.tStart = Date.now(); r.flash = '';
+}
+function sprDone(r) { return r.goal === 'zeit' ? (Date.now() - r.start) / 60000 >= SPR_MIN : sprOpen(r).length === 0; }
+function sprFinish() { if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; } const r = SPR.run; if (!r) return; r.end = Date.now(); SPR.res = r; SPR.run = null; location.hash = '#/sprint/done'; }
+function viewSprintRun() {
+  const r = SPR.run; if (!r) return viewSprintHome();
+  if (r.phase === 'fb') { if (sprDone(r)) { r.end = Date.now(); SPR.res = r; SPR.run = null; return viewSprintDone(); } sprNext(); }
+  const lim = r.tempo === 'klausur' ? SPR_T[r.lv] : 0, nOpen = sprOpen(r).length;
+  const goalTxt = r.goal === 'zeit' ? `noch ${fmtMS(SPR_MIN * 60 - (Date.now() - r.start) / 1000)} min` : `${r.gids.length - nOpen} von ${r.gids.length} Typen sitzen`;
+  const pill = (v, l, c = '') => `<div class="pill ${c}">${v}<small>${l}</small></div>`;
+  return `<div class="spr">` + header(`⚡ Sprint · Aufgabe ${r.n + 1}`, r.back) + `
+  <div class="sbar">${pill('🔥 ' + r.streak, 'SERIE', 'fire')}${pill('✓ ' + r.ok, 'RICHTIG')}${pill('✗ ' + r.bad, 'FALSCH')}${pill('↻ ' + r.due.length, 'KOMMT WIEDER')}</div>
+  ${lim ? `<div class="tbar"><i id="stb" style="width:0%"></i></div>` : ''}<div class="tlab"><span id="stl">${lim ? `⏱ 0:00 von ${fmtMS(lim)}` : '⏱ ohne Limit'} ${lvChip(r.lv)}</span><span>${goalTxt}</span></div>
+  <div id="sbox">${taskHTML(r.task, { extraChip: r.task.short ? '<span class="chip">Sprint: nur Endergebnis</span>' : '', actions: `<button class="btn pri grow" id="chk">${ICONS.check} Prüfen</button><button class="btn" id="send">Beenden</button>` })}</div></div>`;
+}
+function mountSprintRun() {
+  const r = SPR.run, box = document.getElementById('sbox'); if (!r || !box) return;
+  const task = r.task, lim = r.tempo === 'klausur' ? SPR_T[r.lv] : 0;
+  wireTask(box, task);
+  const chk = box.querySelector('#chk'), act = box.querySelector('#tact');
+  const flash = (cls, html) => act.insertAdjacentHTML('beforebegin', md(`<div class="sflash ${cls}">${html}</div>`));
+  const stop = () => { if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; } };
+  const after = () => {   /* Phase Rückmeldung: Weiter / Ende */
+    r.phase = 'fb'; stop();
+    box.querySelector('#send').style.display = 'none';
+    chk.innerHTML = (sprDone(r) ? 'Auswertung ' : 'Weiter ') + ICONS.next;
+    $app.querySelectorAll('.sbar .pill')[0].innerHTML = '🔥 ' + r.streak + '<small>SERIE</small>';
+    $app.querySelectorAll('.sbar .pill')[1].innerHTML = '✓ ' + r.ok + '<small>RICHTIG</small>';
+    $app.querySelectorAll('.sbar .pill')[2].innerHTML = '✗ ' + r.bad + '<small>FALSCH</small>';
+    $app.querySelectorAll('.sbar .pill')[3].innerHTML = '↻ ' + r.due.length + '<small>KOMMT WIEDER</small>';
+  };
+  const timeout = () => {
+    if (r.phase !== 'ask') return;
+    r.slow++; r.n++; r.ans += lim; r.due.push({ gid: task.gid, at: r.n + 3 });
+    box.querySelectorAll('input,textarea,button[data-mc],button[data-mu]').forEach(el => el.disabled = true);
+    flash('slow', `<b>⏱ Zeit abgelaufen</b>Das zählt nicht als falsch. Lies den Lösungsweg – die Aufgabe kommt in 3 Aufgaben mit neuen Zahlen wieder.<div class="small" style="margin-top:6px">${task.fields.map(f => `${f.label || ''} <b>${correctText(f)}</b>`).join('<br>')}</div>`);
+    box.querySelector('#solbox').innerHTML = md(solHTML(task, true));
+    after();
+  };
+  if (lim) {
+    const tb = document.getElementById('stb'), tl = document.getElementById('stl');
+    SPR_TIMER = setInterval(() => {
+      if (!document.getElementById('stb')) { stop(); return; }
+      if (document.hidden) return;
+      const el = (Date.now() - r.tStart) / 1000;
+      tb.style.width = Math.min(100, el / lim * 100) + '%'; tb.classList.toggle('late', el > lim * 0.8);
+      tl.innerHTML = `⏱ ${fmtMS(Math.min(el, lim))} von ${fmtMS(lim)} ${lvChip(r.lv)}`;
+      if (el >= lim) timeout();
+    }, 250);
+  }
+  box.querySelector('#send').onclick = sprFinish;
+  chk.onclick = () => {
+    if (r.phase === 'fb') { if (sprDone(r)) return sprFinish(); sprNext(); render(); window.scrollTo(0, 0); return; }
+    const res = readAnswers(task, box).map((a, i) => grade(task.fields[i], a));
+    showGrading(task, box, res);
+    const ok = res.every(x => x.st !== 'bad'), s = r.st[task.gid];
+    Store.rec(task.gid, ok); r.n++; s.n++; r.ans += (Date.now() - r.tStart) / 1000;
+    if (ok) {
+      r.ok++; s.s++; r.streak++; r.best = Math.max(r.best, r.streak);
+      flash('ok', `<b>✓ Richtig</b>${r.goal === 'sitzt' ? (s.s >= SPR_GOAL ? 'Dieser Typ sitzt jetzt ✓' : `Noch ${SPR_GOAL - s.s}× richtig, dann sitzt der Typ.`) : `Serie: ${r.streak}`}`);
+      box.querySelector('#solbox').innerHTML = md(solHTML(task, false));
+    } else {
+      r.bad++; s.bad++; s.s = 0; r.streak = 0; r.due.push({ gid: task.gid, at: r.n + 3 });
+      flash('bad', `<b>✗ Noch nicht</b>Schau dir den Lösungsweg an – die Zeit ist angehalten. Die Aufgabe kommt in 3 Aufgaben mit neuen Zahlen wieder.`);
+      box.querySelector('#solbox').innerHTML = md(solHTML(task, true));
+    }
+    after();
+  };
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { const r = SPR.run; if (!r || r.phase !== 'ask') return; if (document.hidden) SPR_HID = Date.now(); else if (SPR_HID) { r.tStart += Date.now() - SPR_HID; SPR_HID = 0; } });
+
+/* ---------------------------------------------------------------- Ergebnis */
+function viewSprintDone() {
+  const r = SPR.res; if (!r) return viewSprintHome();
+  const dur = (r.end - r.start) / 1000, tried = r.ok + r.bad, all = r.goal === 'sitzt' && sprOpen(r).length === 0;
+  const dots = id => { const s = Store.d.g[id], l = s ? s.last : []; return `<span class="dots">${[0, 1, 2, 3, 4].map(i => `<i class="${i < l.length ? (l[i] ? 'on' : 'x') : ''}"></i>`).join('')}</span>`; };
+  return `<div class="spr">` + header('Sprint-Ergebnis', subjHome()) + `
+  <div class="glass sect" style="text-align:center"><div class="score">${r.n} Aufgabe${r.n === 1 ? '' : 'n'}</div><div class="muted">in ${fmtMS(dur)} min · ${all ? 'alle Typen 3× richtig ✓' : r.goal === 'zeit' ? r.label : `${r.gids.length - sprOpen(r).length} von ${r.gids.length} Typen sitzen`}</div>
+  <div class="big3"><div>${tried ? Math.round(r.ok / tried * 100) : 0} %<small>Trefferquote</small></div><div>${r.n ? fmtMS(r.ans / r.n) : '–'}<small>Ø pro Aufgabe</small></div><div>🔥 ${r.best}<small>beste Serie</small></div></div>
+  ${r.slow ? `<div class="small muted" style="margin-top:10px">${r.slow}× Zeit abgelaufen</div>` : ''}</div>
+  <div class="glass sect" style="margin-top:14px"><h4>Dein Fortschritt</h4>
+  ${r.tids.map(t => { const a = r.before[t], b = topicProgress(t); return `<div class="pb"><div class="h"><span>${topicOf(t).nr} ${topicOf(t).title}</span><b>${Math.round(a * 100)} % → ${Math.round(b * 100)} %</b></div><div class="bar"><i class="new" style="width:${b * 100}%"></i><i class="old" style="width:${Math.min(a, b) * 100}%"></i></div></div>`; }).join('')}
+  ${r.gids.map(id => `<div class="ck nob"><span>${esc(GEN_BY_ID[id].title)}${r.st[id].bad ? ` <span class="small muted">· ${r.st[id].bad} Fehler</span>` : ''}</span><span class="n">${dots(id)}</span></div>`).join('')}
+  <p class="small muted" style="margin-top:10px">Pro Aufgabentyp zählen die letzten 5 Versuche (grün = richtig). 3× richtig = 60 %; voll wird ein Typ, wenn du ihn z. B. morgen nochmal 2× richtig löst. Der Balken eines Unterthemas ist der Durchschnitt über alle seine Typen.</p></div>
+  <div class="actions"><button class="btn" id="sagain">↻ Nochmal</button><button class="btn pri grow" data-go="${r.back}">Andere Typen ⚡</button></div></div>`;
+}
+function mountSprintDone() {
+  const r = SPR.res, b = document.getElementById('sagain'); if (!r || !b) return;
+  b.onclick = () => { const pf = sprPref(); sprintStart(r.gids, { goal: r.goal, label: r.label, tid: r.back.startsWith('#/sprint/') ? r.back.slice(9) : null }); };
+}
+function viewSprint(parts, q) {
+  if (parts[1] === 'run') return viewSprintRun();
+  if (parts[1] === 'done') return viewSprintDone();
+  if (parts[1]) return viewSprintSetup(parts[1], q);
+  return viewSprintHome();
+}
+function mountSprint(parts) {
+  if (parts[1] === 'run') return mountSprintRun();
+  if (parts[1] === 'done') return mountSprintDone();
+  if (parts[1] && topicOf(parts[1])) return mountSprintSetup(parts[1]);
+  return mountSprintHome();
+}
+const sprintCard = () => `<div class="glass kcard spr" style="margin-top:14px;border-color:#fb923c" data-go="#/sprint">
+    <div class="row"><div class="ico" style="font-size:22px">⚡</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Sprint <span class="neu">NEU</span></h3>
+    <div class="sub">Schnell üben · Fehler kommen wieder, bis sie 3× sitzen</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div></div>`;
 
 "use strict";
 /* ================= Fach: Externe Berichterstattung (HGB & IFRS) – Kapitel 0–2 ================= */
@@ -7060,7 +7281,8 @@ function setSubj(parts) {
   if (parts[0] === 'm' || parts[0] === 'formeln' || parts[0] === 'klausur') s = 'mathe';
   else if (parts[0] === 'e') s = 'eb';
   else if (parts[0] === 'k' && CHAPTERS.find(c => c.id === +parts[1])) s = chSubj(CHAPTERS.find(c => c.id === +parts[1]));
-  else if (parts[0] === 't' && TOPICS.find(t => t.id === parts[1])) s = topicSubj(parts[1]);
+  else if ((parts[0] === 't' || parts[0] === 'sprint') && TOPICS.find(t => t.id === parts[1])) s = topicSubj(parts[1]);
+  else if (parts[0] === 'sprint' && (parts[1] === 'run' || parts[1] === 'done') && (SPR.run || SPR.res)) s = (SPR.run || SPR.res).subj;
   else if (parts[0] === 'test' && parts[1] === 'run' && Store.d.activeTest && Store.d.activeTest.items) s = Store.d.activeTest.subj || 'mathe';
   SUBJ = s; try { sessionStorage.setItem('subj', s); } catch (e) { }
 }
@@ -7169,8 +7391,9 @@ function viewHome() {
     </div>`).join('')}
   </div>
   ${M ? examCard() : ''}
+  ${sprintCard()}
   ${GENS.some(g => g.az && genSubj(g) === SUBJ) ? `<div class="glass kcard kt" style="margin-top:14px;--acc:#e879f9;--accb:#22d3ee" data-go="#/ansatz">
-    <div class="row"><div class="ico" style="font-size:22px">🧩</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Ansatz-Training <span class="neu">NEU</span></h3>
+    <div class="row"><div class="ico" style="font-size:22px">🧩</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Ansatz-Training</h3>
     <div class="sub">${M ? 'Ohne Rechnen: Formel wählen · Schritte ordnen · Werte zuordnen' : 'Ohne Rechnen: Buchungssatz wählen · Schritte ordnen · zuordnen'}</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div>
   </div>` : ''}
   <div class="glass kcard kt" style="margin-top:14px" data-go="#/test">
@@ -7227,7 +7450,7 @@ function viewTopic(tid, tab) {
     const steps = !lex && (sessionStorage.getItem(modeKey(tid)) === 'steps');
     const gs = gensOf(tid).filter(g => !g.az && (!steps || hasSteps(g)));
     body = `<div class="row" style="margin-bottom:12px"><span class="muted small">Aufgabentyp</span><select class="sel" id="gsel"><option value="">Gemischt (Schwächen zuerst)</option>${gs.map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select></div>
-    ${lex ? '' : `<div class="seg"><button class="${steps ? '' : 'on'}" data-mode="normal">Normal</button><button class="${steps ? 'on' : ''}" data-mode="steps">Schritt für Schritt</button></div>`}<div id="taskbox"></div>`;
+    ${lex ? '' : `<div class="seg"><button class="${steps ? '' : 'on'}" data-mode="normal">Normal</button><button class="${steps ? 'on' : ''}" data-mode="steps">Schritt für Schritt</button><button class="spr-b" id="tospr">⚡ Sprint</button></div>`}<div id="taskbox"></div>`;
   }
   return `<div class="${c.cls}">` + header(t.title, '#/k/' + t.ch) + `<div style="margin-top:4px" class="muted small">${t.nr} · ${c.short}</div>` + tabs + body + `</div>`;
 }
@@ -7356,7 +7579,8 @@ function solHTML(task, open) {
 function mountPractice(tid, mode) {
   PR.tid = tid; PR.mode = mode || (sessionStorage.getItem(modeKey(tid)) === 'steps' ? 'steps' : 'normal');
   $app.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { sessionStorage.setItem(modeKey(tid), b.dataset.mode); sessionStorage.removeItem('gsel-' + tid); render(); });
-  const sel = document.getElementById('gsel');
+  const sel = document.getElementById('gsel'), tsp = document.getElementById('tospr');
+  if (tsp) tsp.onclick = () => { SPR.sel[tid] = null; location.hash = '#/sprint/' + tid + (sel && sel.value ? '?g=' + sel.value : ''); };
   if (sel) {
     const gid = sessionStorage.getItem('gsel-' + tid) || ''; sel.value = [...sel.options].some(o => o.value === gid) ? gid : '';
     sel.onchange = () => { sessionStorage.setItem('gsel-' + tid, sel.value); nextPractice(); };
@@ -7652,6 +7876,7 @@ function viewTestResult() {
       <div style="margin-top:8px">${it.task.fields.map((f, i) => `<div class="small" style="margin:4px 0"><span class="fb ${it.res[i].st}">${it.res[i].st === 'ok' ? '✓' : it.res[i].st === 'near' ? '≈' : '✗'}</span> ${f.group ? '<div class="ghead" style="margin-top:8px">' + f.group + '</div>' : ''}${f.label || 'Antwort'} deine Eingabe: <b>${answerText(f, it.ans ? it.ans[i] : null)}</b> · richtig: ${correctText(f)}</div>`).join('')}</div>
       ${solHTML(it.task, false)}</details></div>`;
   }).join('')}</div>
+  ${(n => n.length ? `<div class="actions"><button class="btn pri grow spr-btn" data-tsprint="${n.join(',')}">⚡ Fehler-Sprint · ${n.length} Typ${n.length > 1 ? 'en' : ''}</button></div>` : '')([...new Set(its.filter(it => it.res.some(r => r.st === 'bad')).map(it => it.task.gid))].filter(id => !GEN_BY_ID[id].az).sort((a, b) => genProg(a) - genProg(b)).slice(0, 5))}
   <div class="actions"><button class="btn pri grow" data-go="#/test">Neuer Test</button><button class="btn" data-go="${subjHome()}">Start</button></div></div>`;
 }
 
@@ -7776,6 +8001,7 @@ function parseHash() {
 }
 function render() {
   if (TTIMER) { clearInterval(TTIMER); TTIMER = null; }
+  if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; }
   const { parts, q } = parseHash();
   let html, mount = null;
   setSubj(parts);
@@ -7783,6 +8009,7 @@ function render() {
   else if (parts[0] === 'lex' && parts[1] === 'karten') { html = viewLexCards(); mount = mountLexCards; }
   else if (parts[0] === 't' && topicOf(parts[1])) { html = viewTopic(parts[1], parts[2]); if (parts[2] === 'ueben') mount = () => mountPractice(parts[1]); else if (parts[2] === 'ansatz') mount = () => mountPractice(parts[1], 'az'); else if (isLexT(parts[1])) mount = mountLex; }
   else if (parts[0] === 'klausur') { html = viewExam(); mount = mountExam; }
+  else if (parts[0] === 'sprint') { html = viewSprint(parts, q); mount = () => mountSprint(parts); }
   else if (parts[0] === 'ansatz') { html = viewAnsatzHome(); mount = mountAnsatzHome; }
   else if (parts[0] === 'formeln') { html = viewFormeln(); mount = mountFormeln; }
   else if (parts[0] === 'test' && parts[1] === 'run') { html = viewTestRun(); mount = mountTestRun; }
@@ -7800,6 +8027,7 @@ document.addEventListener('click', e => {
   const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); const h = go.dataset.go; if (location.hash === h || (h === '#/' && !location.hash)) render(); else location.hash = h; window.scrollTo(0, 0); return; }
   const mo = e.target.closest('[data-modal]'); if (mo) openModal(mo.dataset.modal);
   const fr = e.target.closest('[data-fsref]'); if (fr) { e.preventDefault(); openFsSection(fr.dataset.fsref); }
+  const ts = e.target.closest('[data-tsprint]'); if (ts) { e.preventDefault(); SUBJ = TestState.subj || SUBJ; sprintStart(ts.dataset.tsprint.split(','), { label: 'Fehler-Sprint' }); return; }
 });
 window.addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => {
