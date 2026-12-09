@@ -289,6 +289,9 @@ table.tk td{font-size:13.5px}
 .dots{display:inline-flex;gap:4px}.dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.15)}.dots i.on{background:#34d399}.dots i.x{background:#f87171}
 .seg .spr-b{color:#fdba74}
 .spr-btn{--acc:#fb923c;--accb:#f472b6}
+
+.spr #tact{flex-wrap:nowrap;gap:8px}.spr #tact .btn{padding-left:14px;padding-right:14px;white-space:nowrap}
+.spause{margin:14px 0 16px;border:1px solid rgba(251,146,60,.45)}.spause h4{margin:0 0 4px}.spause .dots i.on{background:#34d399}
 </style>
 </head>
 <body>
@@ -5186,6 +5189,38 @@ const examCard = () => `<div class="glass kcard k4" style="margin-top:14px;borde
 const SPR_T = { k: 30, m: 120, l: 300 }, SPR_LV = { k: 'kurz', m: 'mittel', l: 'lang' }, SPR_GOAL = 3, SPR_MIN = 15;
 const SPR_LV_FIX = { f2schluss: 'm', streuwahl: 'm', reggraph: 'm', gewinnaufstellen: 'm', praktiker: 'm', yield2: 'm' };
 const SPR = { run: null, res: null, sel: {} };
+/* angefangener Sprint: wird nach jeder Aufgabe gespeichert (ein Sprint je Fach) */
+const sprKey = subj => 'spr-pause-' + subj;
+function sprSave() {
+  const r = SPR.run; if (!r) return;
+  try { localStorage.setItem(sprKey(r.subj), JSON.stringify(Object.assign({}, r, { task: null, tgid: r.task ? r.task.gid : null, el: Date.now() - r.start }))); } catch (e) {}
+}
+function sprSaved(subj = SUBJ) {
+  try { const r = JSON.parse(localStorage.getItem(sprKey(subj)) || 'null'); if (!r || !r.gids) return null;
+    r.gids = r.gids.filter(id => GEN_BY_ID[id] && r.st[id]); return r.gids.length ? r : null; } catch (e) { return null; }
+}
+function sprClear(subj = SUBJ) { try { localStorage.removeItem(sprKey(subj)); } catch (e) {} }
+function sprResume() {
+  const r = sprSaved(); if (!r) return;
+  if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; }
+  r.start = Date.now() - (r.el || 0); r.tStart = Date.now(); r.flash = '';
+  r.due = (r.due || []).filter(d => r.gids.includes(d.gid));
+  if (r.phase === 'ask' && r.tgid && GEN_BY_ID[r.tgid]) { r.task = sprShort(newTask(GEN_BY_ID[r.tgid])); r.lv = genLevel(GEN_BY_ID[r.tgid]); }
+  else { r.phase = 'fb'; r.task = null; }
+  SPR.run = r; SPR.res = null; location.hash = '#/sprint/run'; if (location.hash === '#/sprint/run') render();
+}
+function sprPause() {
+  if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; }
+  const r = SPR.run; if (!r) return; sprSave();
+  SPR.res = Object.assign({}, r, { end: Date.now(), el: Date.now() - r.start, paused: true }); SPR.run = null; location.hash = '#/sprint/done';
+}
+function sprPauseCard(r, btns) {   /* Karte „angefangener Sprint“ */
+  const need = sprNeed(r), nOk = r.gids.filter(id => r.st[id].s >= need).length;
+  const st = r.goal === 'zeit' ? `Ziel: 15 min · noch ${fmtMS(Math.max(0, SPR_MIN * 60 - (r.el || 0) / 1000))} min` : `Ziel: ${r.goal === 'wdh' ? 'Wiederholung (1×)' : 'bis alles 3× sitzt'} · <b>${nOk} von ${r.gids.length} Typen ${r.goal === 'wdh' ? 'geschafft' : 'sitzen'}</b>`;
+  const dots = id => `<span class="dots">${Array.from({ length: need }, (_, i) => `<i class="${i < Math.min(r.st[id].s, need) ? 'on' : ''}"></i>`).join('')}</span>`;
+  const list = r.goal !== 'zeit' && r.gids.length <= 10 ? r.gids.map(id => `<div class="ck nob"><span>${esc(GEN_BY_ID[id].title)}</span><span class="n">${dots(id)}</span></div>`).join('') : '';
+  return `<div class="glass sect spause"><h4>${r.paused ? '⏸ Sprint pausiert – Stand gespeichert' : '⏸ Angefangener Sprint'}</h4><div class="small muted" style="margin-bottom:8px">${esc(r.label)} · ${r.n} Aufgabe${r.n === 1 ? '' : 'n'} · ${st}</div>${list}<div class="actions" style="margin-top:12px">${btns}</div></div>`;
+}
 let SPR_TIMER = null, SPR_HID = 0;
 const sprPref = () => { try { return Object.assign({ tempo: 'klausur', goal: 'sitzt' }, JSON.parse(sessionStorage.getItem('spr-pref') || '{}')); } catch (e) { return { tempo: 'klausur', goal: 'sitzt' }; } };
 const setSprPref = (k, v) => { const p = sprPref(); p[k] = v; sessionStorage.setItem('spr-pref', JSON.stringify(p)); };
@@ -5209,7 +5244,8 @@ function viewSprintHome() {
   let ch = +(sessionStorage.getItem('spr-ch-' + SUBJ) || 0); if (!chs.some(c => c.id === ch)) ch = chs[0] ? chs[0].id : 0;
   const ts = sprTopics().filter(t => t.ch === ch), sel = sessionStorage.getItem('spr-t-' + SUBJ) || '';
   const nW = sprWrong().length, nA = sprAk().length;
-  return `<div class="spr">` + header('⚡ Sprint', subjHome()) + `
+  const sv = sprSaved();
+  return `<div class="spr">` + header('⚡ Sprint', subjHome()) + (sv ? sprPauseCard(sv, `<button class="btn" id="sdrop">Verwerfen</button><button class="btn pri grow" id="sresume">▶ Weitermachen</button>`) : '') + `
   <div class="mini">${`<button class="btn" data-sq="fehler" ${nW ? '' : 'disabled'}>↻ Fehler-Sprint<small>${nW ? `${nW} Typ${nW > 1 ? 'en' : ''} zuletzt falsch` : 'keine offenen Fehler'}</small></button>`}${nA ? `<button class="btn" data-sq="ak">📝 Altklausur-Sprint<small>Klausurtypen gemischt · 15 min</small></button>` : ''}</div>
   <div class="glass sect" style="margin-top:14px"><h4>Kapitel</h4><div class="chips">${chs.map(c => `<button class="tog ${c.id === ch ? 'on' : ''}" data-sch="${c.id}">${c.short}</button>`).join('')}</div>
   <h4 style="margin-top:16px">Welches Unterthema?</h4>
@@ -5218,6 +5254,8 @@ function viewSprintHome() {
   <p class="small muted" style="margin-top:12px">Ein Sprint übt wenige Aufgabentypen schnell hintereinander. Falsche Aufgaben kommen mit neuen Zahlen wieder, bis sie 3× in Folge sitzen. Zum Wiederholen am nächsten Tag beim Ziel „Wiederholung (1×)“ wählen – dann reicht jeder Typ einmal richtig. Zählt in deinen Fortschritt.</p></div>`;
 }
 function mountSprintHome() {
+  const rs = document.getElementById('sresume'); if (rs) rs.onclick = sprResume;
+  const dr = document.getElementById('sdrop'); if (dr) dr.onclick = () => { if (SPR.run && SPR.run.subj === SUBJ) SPR.run = null; sprClear(); render(); };
   $app.querySelectorAll('[data-sch]').forEach(b => b.onclick = () => { sessionStorage.setItem('spr-ch-' + SUBJ, b.dataset.sch); render(); });
   $app.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { sessionStorage.setItem('spr-t-' + SUBJ, b.dataset.st); $app.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === b)); document.getElementById('sgo').disabled = false; });
   document.getElementById('sgo').onclick = () => { const t = sessionStorage.getItem('spr-t-' + SUBJ); if (t) location.hash = '#/sprint/' + t; };
@@ -5253,7 +5291,7 @@ function sprintStart(gids, o = {}) {
   SPR.run = { gids, tids, goal: o.goal || pf.goal, tempo: pf.tempo, label: o.label || (o.tid ? topicOf(o.tid).title : 'Sprint'), back: o.tid ? '#/sprint/' + o.tid : '#/sprint',
     start: Date.now(), n: 0, ok: 0, bad: 0, slow: 0, streak: 0, best: 0, ans: 0, st: Object.fromEntries(gids.map(id => [id, { s: 0, n: 0, bad: 0 }])), due: [], last: null,
     before: Object.fromEntries(tids.map(t => [t, topicProgress(t)])), task: null, phase: 'ask', subj: SUBJ };
-  SPR.res = null; sprNext(); location.hash = '#/sprint/run';
+  SPR.res = null; sprNext(); sprSave(); location.hash = '#/sprint/run';
 }
 /* Sprint-Kürzung: Fragetext passend zur verbleibenden Eingabe umformulieren */
 const SPR_NOSHORT = new Set(['ausklammern', 'gewinnaufstellen', 'betrag_eig']);
@@ -5340,17 +5378,17 @@ function sprNext() {
   const g = GEN_BY_ID[id]; r.task = sprShort(newTask(g)); r.lv = genLevel(g); r.phase = 'ask'; r.tStart = Date.now(); r.flash = '';
 }
 function sprDone(r) { return r.goal === 'zeit' ? (Date.now() - r.start) / 60000 >= SPR_MIN : sprOpen(r).length === 0; }
-function sprFinish() { if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; } const r = SPR.run; if (!r) return; r.end = Date.now(); SPR.res = r; SPR.run = null; location.hash = '#/sprint/done'; }
+function sprFinish() { if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; } const r = SPR.run; if (!r) return; sprClear(r.subj); r.end = Date.now(); SPR.res = r; SPR.run = null; location.hash = '#/sprint/done'; }
 function viewSprintRun() {
   const r = SPR.run; if (!r) return viewSprintHome();
-  if (r.phase === 'fb') { if (sprDone(r)) { r.end = Date.now(); SPR.res = r; SPR.run = null; return viewSprintDone(); } sprNext(); }
+  if (r.phase === 'fb') { if (sprDone(r)) { sprClear(r.subj); r.end = Date.now(); SPR.res = r; SPR.run = null; return viewSprintDone(); } sprNext(); sprSave(); }
   const lim = r.tempo === 'klausur' ? SPR_T[r.lv] : 0, nOpen = sprOpen(r).length;
   const goalTxt = r.goal === 'zeit' ? `noch ${fmtMS(SPR_MIN * 60 - (Date.now() - r.start) / 1000)} min` : r.goal === 'wdh' ? `Wiederholung · ${r.gids.length - nOpen} von ${r.gids.length} Typen geschafft` : `${r.gids.length - nOpen} von ${r.gids.length} Typen sitzen`;
   const pill = (v, l, c = '') => `<div class="pill ${c}">${v}<small>${l}</small></div>`;
   return `<div class="spr">` + header(`⚡ Sprint · Aufgabe ${r.n + 1}`, r.back) + `
   <div class="sbar">${pill('🔥 ' + r.streak, 'SERIE', 'fire')}${pill('✓ ' + r.ok, 'RICHTIG')}${pill('✗ ' + r.bad, 'FALSCH')}${pill('↻ ' + r.due.length, 'KOMMT WIEDER')}</div>
   ${lim ? `<div class="tbar"><i id="stb" style="width:0%"></i></div>` : ''}<div class="tlab"><span id="stl">${lim ? `⏱ 0:00 von ${fmtMS(lim)}` : '⏱ ohne Limit'} ${lvChip(r.lv)}</span><span>${goalTxt}</span></div>
-  <div id="sbox">${taskHTML(r.task, { extraChip: r.task.short ? '<span class="chip">Sprint: nur Endergebnis</span>' : '', actions: `<button class="btn pri grow" id="chk">${ICONS.check} Prüfen</button><button class="btn" id="send">Beenden</button>` })}</div></div>`;
+  <div id="sbox">${taskHTML(r.task, { extraChip: r.task.short ? '<span class="chip">Sprint: nur Endergebnis</span>' : '', actions: `<button class="btn pri grow" id="chk">${ICONS.check} Prüfen</button><button class="btn" id="spause">⏸ Pause</button><button class="btn" id="send">Beenden</button>` })}</div></div>`;
 }
 function mountSprintRun() {
   const r = SPR.run, box = document.getElementById('sbox'); if (!r || !box) return;
@@ -5374,7 +5412,7 @@ function mountSprintRun() {
     box.querySelectorAll('input,textarea,button[data-mc],button[data-mu]').forEach(el => el.disabled = true);
     flash('slow', `<b>⏱ Zeit abgelaufen</b>Das zählt nicht als falsch. Lies den Lösungsweg – die Aufgabe kommt in 3 Aufgaben mit neuen Zahlen wieder.<div class="small" style="margin-top:6px">${task.fields.map(f => `${f.label || ''} <b>${correctText(f)}</b>`).join('<br>')}</div>`);
     box.querySelector('#solbox').innerHTML = md(solHTML(task, true));
-    after();
+    after(); sprSave();
   };
   if (lim) {
     const tb = document.getElementById('stb'), tl = document.getElementById('stl');
@@ -5388,6 +5426,7 @@ function mountSprintRun() {
     }, 250);
   }
   box.querySelector('#send').onclick = sprFinish;
+  box.querySelector('#spause').onclick = sprPause;
   chk.onclick = () => {
     if (r.phase === 'fb') { if (sprDone(r)) return sprFinish(); sprNext(); render(); window.scrollTo(0, 0); return; }
     const res = gradeFields(task.fields, readAnswers(task, box));
@@ -5403,7 +5442,7 @@ function mountSprintRun() {
       flash('bad', `<b>✗ Noch nicht</b>Schau dir den Lösungsweg an – die Zeit ist angehalten. Die Aufgabe kommt in 3 Aufgaben mit neuen Zahlen wieder.`);
       box.querySelector('#solbox').innerHTML = md(solHTML(task, true));
     }
-    after();
+    after(); sprSave();
   };
 }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { const r = SPR.run; if (!r || r.phase !== 'ask') return; if (document.hidden) SPR_HID = Date.now(); else if (SPR_HID) { r.tStart += Date.now() - SPR_HID; SPR_HID = 0; } });
@@ -5413,7 +5452,7 @@ function viewSprintDone() {
   const r = SPR.res; if (!r) return viewSprintHome();
   const dur = (r.end - r.start) / 1000, tried = r.ok + r.bad, all = r.goal !== 'zeit' && sprOpen(r).length === 0;
   const dots = id => { const s = Store.d.g[id], l = s ? s.last : []; return `<span class="dots">${[0, 1, 2, 3, 4].map(i => `<i class="${i < l.length ? (l[i] ? 'on' : 'x') : ''}"></i>`).join('')}</span>`; };
-  return `<div class="spr">` + header('Sprint-Ergebnis', subjHome()) + `
+  return `<div class="spr">` + header(r.paused ? 'Sprint pausiert' : 'Sprint-Ergebnis', subjHome()) + (r.paused ? sprPauseCard(r, `<button class="btn pri grow" id="sresume">▶ Weitermachen</button>`) : '') + `
   <div class="glass sect" style="text-align:center"><div class="score">${r.n} Aufgabe${r.n === 1 ? '' : 'n'}</div><div class="muted">in ${fmtMS(dur)} min · ${all ? (r.goal === 'wdh' ? `alle ${r.gids.length} Typen wiederholt ✓` : 'alle Typen 3× richtig ✓') : r.goal === 'zeit' ? r.label : `${r.gids.length - sprOpen(r).length} von ${r.gids.length} Typen ${r.goal === 'wdh' ? 'wiederholt' : 'sitzen'}`}</div>
   <div class="big3"><div>${tried ? Math.round(r.ok / tried * 100) : 0} %<small>Trefferquote</small></div><div>${r.n ? fmtMS(r.ans / r.n) : '–'}<small>Ø pro Aufgabe</small></div><div>🔥 ${r.best}<small>beste Serie</small></div></div>
   ${r.slow ? `<div class="small muted" style="margin-top:10px">${r.slow}× Zeit abgelaufen</div>` : ''}</div>
@@ -5421,9 +5460,10 @@ function viewSprintDone() {
   ${r.tids.map(t => { const a = r.before[t], b = topicProgress(t); return `<div class="pb"><div class="h"><span>${topicOf(t).nr} ${topicOf(t).title}</span><b>${Math.round(a * 100)} % → ${Math.round(b * 100)} %</b></div><div class="bar"><i class="new" style="width:${b * 100}%"></i><i class="old" style="width:${Math.min(a, b) * 100}%"></i></div></div>`; }).join('')}
   ${r.gids.map(id => `<div class="ck nob"><span>${esc(GEN_BY_ID[id].title)}${r.st[id].bad ? ` <span class="small muted">· ${r.st[id].bad} Fehler</span>` : ''}</span><span class="n">${dots(id)}</span></div>`).join('')}
   <p class="small muted" style="margin-top:10px">Pro Aufgabentyp zählen die letzten 5 Versuche (grün = richtig). 3× richtig = 60 %; voll wird ein Typ, wenn du ihn z. B. morgen nochmal 2× richtig löst. Der Balken eines Unterthemas ist der Durchschnitt über alle seine Typen.</p></div>
-  <div class="actions"><button class="btn" id="sagain">↻ Nochmal</button><button class="btn pri grow" data-go="${r.back}">Andere Typen ⚡</button></div></div>`;
+  <div class="actions"><button class="btn" id="sagain">↻ ${r.paused ? 'Neu starten' : 'Nochmal'}</button><button class="btn pri grow" data-go="${r.back}">Andere Typen ⚡</button></div></div>`;
 }
 function mountSprintDone() {
+  const rs = document.getElementById('sresume'); if (rs) rs.onclick = sprResume;
   const r = SPR.res, b = document.getElementById('sagain'); if (!r || !b) return;
   b.onclick = () => { const pf = sprPref(); sprintStart(r.gids, { goal: r.goal, label: r.label, tid: r.back.startsWith('#/sprint/') ? r.back.slice(9) : null }); };
 }
