@@ -5255,9 +5255,74 @@ function sprintStart(gids, o = {}) {
     before: Object.fromEntries(tids.map(t => [t, topicProgress(t)])), task: null, phase: 'ask', subj: SUBJ };
   SPR.res = null; sprNext(); location.hash = '#/sprint/run';
 }
+/* Sprint-Kürzung: Fragetext passend zur verbleibenden Eingabe umformulieren */
+const SPR_NOSHORT = new Set(['ausklammern', 'gewinnaufstellen', 'betrag_eig']);
+const SPR_ASK_OK = new Set(['zgws', 'zgws2', 'zuschuss', 'kapitalerhoehung', 'mehrkomp', 'meilen']);   /* Frage passt schon */
+const SPR_ASK = {
+  extrema: [/die Stellen des lokalen Maximums, des lokalen Minimums und die Wendestelle/, 'die Wendestelle'],
+  gewinnmax: [/die gewinnmaximale Menge, den zugehörigen Preis und den maximalen Gewinn/, 'den maximalen Gewinn'],
+  desk: [/Berechne \\\(\\bar x\\\), die empirische Varianz \\\(\\sigma_x\^2\\\) und \\\(\\sigma_x\\\)\./, 'Berechne die empirische Standardabweichung \\(\\sigma_x\\).'],
+  zv: [/Berechne \\\(E\(X\)\\\), \\\(V\(X\)\\\) und \\\(\\sigma_X\\\)\./, 'Berechne die Standardabweichung \\(\\sigma_X\\).'],
+  binom: [/Bestimme Erwartungswert, Standardabweichung und näherungsweise/, 'Bestimme näherungsweise'],
+  rationalnull: [/Bestimme die Nullstellen \(Reihenfolge egal\) und die Polstelle von/, 'Bestimme die Polstelle von'],
+  extquad: [/Bestimme Lage und Art des Extremums von/, 'Bestimme den Extremwert und die Art des Extremums von'],
+  methvergl: [/bei einfacher, exponentieller und stetiger Verzinsung/, 'bei stetiger Verzinsung'],
+  projvgl: [/Berechne beide Nettobarwerte\./, 'Berechne den Nettobarwert von Projekt B. Welches Projekt ist vorzuziehen?'],
+  fairpreis: [/Berechne fairen Preis und Nettobarwert eines Kaufs\./, 'Berechne den Nettobarwert eines Kaufs. Ist die Anleihe über- oder unterbewertet?'],
+  rat_analyse: [/Gib die Nullstelle, die Polstelle und die \(hebbare\) Lücke an sowie den Grenzwert von \\\(f\\\) an der Lücke\./, 'Bestimme den Grenzwert von \\(f\\) an der hebbaren Lücke.'],
+  einseitig: [/Bestimme den links- und rechtsseitigen Grenzwert/, 'Bestimme den rechtsseitigen Grenzwert'],
+  kd_cubic: [[/Führe eine Kurvendiskussion für/, 'Bestimme die Wendestelle von'], [/\s*durch: Hoch- und Tiefpunkt sowie Wendestelle\./, '']],
+  kd_xex: [/Untersuche ([^]*?): Lage und Art des Extremums sowie die Wendestelle\./, 'Bestimme die Wendestelle von $1.'],
+  gewinn_preis: [/Bei welchem Preis \\\(p\^\*\\\) ist der Gewinn maximal\? Gib auch die Menge \\\(x\(p\^\*\)\\\) und den Gewinn an\./, 'Wie hoch ist der maximale Gewinn?'],
+  zerobond_spot: [/Bestimme die Spot Rates \\\(r_\{02\}\\\) und \\\(r_\{03\}\\\) sowie den/, 'Bestimme den'],
+  boot4: [/die Zero Rates \\\(r_\{02\}, r_\{03\}, r_\{04\}\\\)/, 'die Zero Rate \\(r_{04}\\)'],
+  modalwert: [/Bestimme \\\(\\bar x\\\), den Median und den Modalwert/, 'Bestimme den Modalwert'],
+  r2: [/Bestimme die Regressionsgerade [^]*?die Prognose für (\\\(x = [^\\]*\\\))\./, 'Bestimme mit der Regressionsgeraden \\(\\hat y = \\alpha + \\beta x\\) die Prognose für $1.'],
+  prodfkt: [/Bestimme<br>a\)[^]*d\) den Input/, 'Bestimme den Input'],
+  kd_lnx: [/Bestimme den Kandidaten für eine Extremstelle \(4 Nachkommastellen\), den Funktionswert und die Art\./, 'Bestimme den Funktionswert an der Extremstelle und die Art des Extremums.'],
+  textgl: [/a\) [^?]*\? b\) /, ''],
+  kaufleasing: [/Vergleiche die Barwerte der Kosten\./, 'Berechne den Barwert der Leasingkosten. Was ist vorteilhafter?'],
+  angebotvgl: [/Welche Alternative ist vorteilhafter\? Begründe rechnerisch über die Barwerte\./, 'Berechne den Barwert von B. Welche Alternative ist vorteilhafter?'],
+  regkenn: [/Bestimme die Parameter der Regressionsgeraden [^]*?sowie das Bestimmtheitsmaß\./, 'Bestimme das Bestimmtheitsmaß \\(R^2\\).'],
+  guv_staffel: [/Bestimme Bruttoergebnis, EBIT, Ergebnis nach Steuern und Gesamtergebnis/, 'Bestimme das Gesamtergebnis'],
+  kfr_indirekt: [/Erstelle die Kapitalflussrechnung nach der indirekten Methode\./, 'Bestimme den Netto-Cashflow (Kapitalflussrechnung, indirekte Methode).'],
+  bilsumme: [/Wie hoch ist die Bilanzsumme nach jedem Vorfall\?/, 'Wie hoch ist die Bilanzsumme nach dem letzten Vorfall?'],
+  warenverkauf: [/Wie hoch sind die Umsatzerlöse und der Rohgewinn\? /, ''],
+  ust_rechnen: [/Berechne Vorsteuer, Nettoerlös, Umsatzsteuer und die Zahllast/, 'Berechne die Zahllast'],
+  wertschoepfung: [/Wie viel USt führt jede Stufe ab\?/, 'Wie viel USt führen alle Stufen zusammen ab?'],
+  latsteuer: [/die Buchwerte, die temporäre Differenz und die latente Steuer\./, 'die latente Steuer und ihre Art.'],
+  abgrenz: [/Wie hoch ist der [^?]*\? /, ''],
+  tkonto: [/Berechne den Saldo, gib an, auf welcher Seite er eingetragen wird, und bilde/, 'Bilde'],
+  guv_abschluss: [/Ermittle das Ergebnis, das Eigenkapital nach Abschluss und buche/, 'Buche'],
+  hk_hgb_ifrs: [/Bestimme die HK-Untergrenze und -Obergrenze nach HGB sowie die HK nach IFRS/, 'Bestimme die Herstellungskosten nach IFRS'],
+  fk_aktiv: [/Wie viel ist zu aktivieren, und wie lautet die Korrekturbuchung\?/, 'Wie lautet die Korrekturbuchung?'],
+  abschr_vier: [/nach jedem Verfahren/, 'bei leistungsabhängiger Abschreibung'],
+  abschr_kombi: [/Bestimme \\\(s\\\), die Abschreibung im 1\. Jahr und die jährliche/, 'Bestimme die jährliche'],
+  wertminderung: [/Ermittle Nutzungswert, erzielbaren Betrag, Wertminderung und die neue jährliche Abschreibung/, 'Ermittle die neue jährliche Abschreibung nach der Wertminderung'],
+  cgu: [/Wie hoch ist die Wertminderung insgesamt, und wie viel entfällt auf jede Anlage/, 'Wie viel der Wertminderung entfällt auf Anlage 3'],
+  neubewertung: [/Wie wirkt die Neubewertung (<b>[^<]*<\/b>) auf GuV und OCI \(Ertrag \+, Aufwand −\), und wie lautet die Buchung\?/, 'Wie lautet die Buchung der Neubewertung $1?'],
+  goodwill: [/Wie hoch ist das neu bewertete Nettovermögen und der (?:Goodwill|Badwill)\?/, 'Wie lautet die Buchung des Erwerbs?'],
+  gw_impairment: [/Ermittle die Wertminderung und verteile sie\./, 'Wie viel der Wertminderung entfällt auf die Sachanlagen?'],
+  verbrauchsfolge: [/Bewerte den Endbestand nach FIFO, LIFO und gewogenem Durchschnitt\./, 'Bewerte den Endbestand nach dem gewogenen Durchschnitt. Welches Verfahren ist nach IFRS unzulässig?'],
+  niederstwert: [/Wie hoch ist der Nettoveräußerungswert je Stück, der Bilanzwert und die Abwertung\?/, t => t.fields[t.fields.length - 1].type === 'assign' ? 'Wie wird die Abwertung gebucht?' : 'Wie hoch ist die Abwertung?'],
+  emission: [/Wie hoch ist der Ausgabebetrag, der Zinsaufwand im 1\. Jahr \(Effektivzinsmethode\), und wie lautet die Buchung am 31\.12\.\?/, 'Wie lautet die Buchung am 31.12. (Effektivzinsmethode)?'],
+  efftab: [/Ergänze die Tabelle für Jahr (\d+)/, 'Bestimme den Buchwert am Ende von Jahr $1'],
+  effkredit: [/Ermittle aus Sicht des (<b>[^<]*<\/b>)[^]*?Wie wird/, 'Aus Sicht des $1: Wie wird'],
+  disagio_hgb: [/Wie lautet die Buchung bei Aufnahme, und wie viel wird jährlich \(linear\) aufgelöst\?/, 'Wie lautet die Buchung der jährlichen (linearen) Auflösung am Jahresende?'],
+  wb_tabelle: [/Ermittle die erforderliche Wertberichtigung und buche die Anpassung\./, 'Buche die Anpassung der Wertberichtigung.'],
+  rst_barwert: [/Wie hoch ist die Rückstellung heute und nach einem Jahr, und wie wird die Aufzinsung gebucht\?/, 'Wie wird die Aufzinsung im ersten Jahr gebucht?'],
+  rst_schaetz: [/Wie hoch sind die neue Rückstellung, der Zinsanteil und der operative Anteil der Veränderung\?/, 'Wie hoch ist der operative Anteil der Veränderung?'],
+  rst_entsorgung: [/Ermittle den Barwert der Rückbauverpflichtung, die Aufzinsung und die Abschreibung/, 'Ermittle die Abschreibung'],
+  dupont: [/Bestimme Umsatzrendite, Kapitalumschlag und ROA/, 'Bestimme den ROA'],
+  ccc: [/Berechne DIO, DSO, DPO und den Cash Conversion Cycle/, 'Berechne den Cash Conversion Cycle'],
+};
+function sprAsk(task) {
+  const rw = SPR_ASK[task.gid]; if (!rw) return;
+  for (const [re, s] of (Array.isArray(rw[0]) ? rw : [rw])) task.q = task.q.replace(re, typeof s === 'function' ? () => s(task) : s);
+}
 function sprShort(task) {   /* lange Aufgaben: nur Endergebnis (bei Entscheidung + vorletzter Wert) */
-  const f = task.fields, n = f.length; if (n <= 2) return task;
-  const last = f[n - 1]; task.fields = (last.type === 'mc' || last.type === 'multi') ? [f[n - 2], last] : [last]; task.short = true; return task;
+  const f = task.fields, n = f.length; if (n <= 2 || SPR_NOSHORT.has(task.gid)) return task;
+  const last = f[n - 1]; task.fields = (last.type === 'mc' || last.type === 'multi') ? [f[n - 2], last] : [last]; task.short = true; sprAsk(task); return task;
 }
 const sprNeed = r => r.goal === 'wdh' ? 1 : SPR_GOAL;
 function sprOpen(r) { return r.gids.filter(id => r.goal === 'zeit' || r.st[id].s < sprNeed(r)); }
