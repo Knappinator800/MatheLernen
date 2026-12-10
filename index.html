@@ -1160,7 +1160,7 @@ function pickFresh(key, n) {
   const r = RECENT[key] || [], all = [...Array(n).keys()], cand = all.filter(i => !r.includes(i));
   const i = pick(cand.length ? cand : all); RECENT[key] = r.concat(i).slice(-Math.max(1, Math.floor(n * 0.75))); return i;
 }
-const MCQ = (id, topic, title, bank) => { MCBANK[id] = bank; const g = { id, topic, title, mcq: true, f: () => { const b = MCBANK[id]; const [q, r, w] = b[pickFresh(id, b.length)]; return { q, fields: [mc('', r, w)], sol: '' }; } }; GENS.push(g); };
+const MCQ = (id, topic, title, bank) => { MCBANK[id] = bank; const g = { id, topic, title, mcq: true, f: () => { const b = MCBANK[id]; const [q, r, w, why] = b[pickFresh(id, b.length)]; return { q, fields: [mc('', r, w)], sol: why || (typeof whyOf === 'function' ? whyOf(id, q) : '') }; } }; GENS.push(g); };
 const MCADD = (id, items) => MCBANK[id].push(...items);
 
 /* ==================================================== Kapitel 1 */
@@ -1277,7 +1277,7 @@ MCQ('eigmc', 'f-eig', 'Verständnis: Eigenschaften', [
   [T`Für eine stetige Funktion gilt \(f(1) = -2\) und \(f(4) = 3\). Was folgt sicher?`, T`\(f\) hat eine Nullstelle in \((1, 4)\)`, [T`\(f\) ist auf \([1,4]\) monoton wachsend`, T`\(f\) hat genau eine Nullstelle in \((1,4)\)`, 'Es folgt nichts']],
   [T`Wann ist \(f\) auf einem Intervall konvex?`, T`wenn dort \(f''(x) \ge 0\) gilt`, [T`wenn dort \(f'(x) \ge 0\) gilt`, T`wenn dort \(f(x) \ge 0\) gilt`, T`wenn dort \(f''(x) \le 0\) gilt`]],
   ['Welche Funktion ist an der Stelle 0 stetig, aber nicht differenzierbar?', T`\(f(x) = |x|\)`, [T`\(f(x) = x^2\)`, T`\(f(x) = \frac1x\)`, T`\(f(x) = e^x\)`]],
-  ['Welche Voraussetzung braucht eine Funktion, damit eine Umkehrfunktion existiert?', 'Sie ist streng monoton (injektiv).', ['Sie ist stetig.', 'Sie ist beschränkt.', 'Sie ist konvex.']],
+  ['Welche Voraussetzung braucht eine Funktion, damit eine Umkehrfunktion existiert?', 'Sie ist injektiv (z. B. weil streng monoton).', ['Sie ist stetig.', 'Sie ist beschränkt.', 'Sie ist konvex.']],
   [T`Was sagt der Satz vom Maximum und Minimum?`, T`Eine stetige Funktion nimmt auf \([a,b]\) ein globales Maximum und Minimum an.`, [T`Jede Funktion hat auf \(\text{ℝ}\) ein globales Maximum.`, T`In einem Maximum gilt immer \(f''(x) > 0\).`, T`Eine stetige Funktion ist auf \([a,b]\) monoton.`]],
   [T`\(f(x) = \frac{1}{x - 2}\) hat bei \(x = 2\) …`, 'eine Polstelle (Unendlichkeitsstelle)', ['einen endlichen Sprung', 'ein lokales Maximum', 'eine Nullstelle']],
   [T`Gilt \(f'(x) > 0\) auf einem Intervall, so ist \(f\) dort …`, 'streng monoton wachsend', ['konvex', 'beschränkt', 'streng monoton fallend']]
@@ -5421,11 +5421,14 @@ function mountSprintRun() {
     $app.querySelectorAll('.sbar .pill')[2].innerHTML = '✗ ' + r.bad + '<small>FALSCH</small>';
     $app.querySelectorAll('.sbar .pill')[3].innerHTML = '↻ ' + r.due.length + '<small>KOMMT WIEDER</small>';
   };
+  const gg = GEN_BY_ID[task.gid] || {}, hasSol = !!(task.sol && String(task.sol).trim());
+  const again = `Die Aufgabe kommt in 3 Aufgaben ${gg.mcq ? 'mit einer anderen Frage' : 'mit neuen Zahlen'} wieder.`;
+  const onlyMC = task.fields.every(f => f.type === 'mc' || f.type === 'multi');
   const timeout = () => {
     if (r.phase !== 'ask') return;
     r.slow++; r.n++; r.ans += lim; r.due.push({ gid: task.gid, at: r.n + 3 });
     box.querySelectorAll('input,textarea,button[data-mc],button[data-mu]').forEach(el => el.disabled = true);
-    flash('slow', `<b>⏱ Zeit abgelaufen</b>Das zählt nicht als falsch. Lies den Lösungsweg – die Aufgabe kommt in 3 Aufgaben mit neuen Zahlen wieder.<div class="small" style="margin-top:6px">${task.fields.map(f => `${f.label || ''} <b>${correctText(f)}</b>`).join('<br>')}</div>`);
+    flash('slow', `<b>⏱ Zeit abgelaufen</b>Das zählt nicht als falsch. ${hasSol ? (gg.mcq ? 'Lies kurz das „Warum?“. ' : 'Lies den Lösungsweg. ') : ''}${again}<div class="small" style="margin-top:6px">${task.fields.map(f => `${f.label || ''} <b>${correctText(f)}</b>`).join('<br>')}</div>`);
     box.querySelector('#solbox').innerHTML = md(solHTML(task, true));
     after(); sprSave();
   };
@@ -5454,7 +5457,7 @@ function mountSprintRun() {
       box.querySelector('#solbox').innerHTML = md(solHTML(task, false));
     } else {
       r.bad++; s.bad++; s.s = 0; r.streak = 0; r.due.push({ gid: task.gid, at: r.n + 3 });
-      flash('bad', `<b>✗ Noch nicht</b>Schau dir den Lösungsweg an – die Zeit ist angehalten. Die Aufgabe kommt in 3 Aufgaben mit neuen Zahlen wieder.`);
+      flash('bad', `<b>✗ Noch nicht</b>${hasSol ? (gg.mcq ? 'Lies kurz das „Warum?“' : 'Schau dir den Lösungsweg an') + ' – die Zeit ist angehalten.' : onlyMC ? 'Die richtige Antwort ist grün markiert.' : 'Die richtige Lösung ist markiert.'} ${again}`);
       box.querySelector('#solbox').innerHTML = md(solHTML(task, true));
     }
     after(); sprSave();
@@ -7293,6 +7296,280 @@ EBLEX('ebe', [
   ['Zinsdeckungsgrad', 'EBIT / Zinsaufwand.']
 ]);
 
+/* „Warum?“-Erklärungen zu den Verständnisfragen (MCQ-Banken).
+   Zuordnung über ein eindeutiges Stück des Fragetextes: [Schlüssel, Erklärung]. */
+const WHY = {
+  elemmc: [
+    [T`\ln(x - 3)`, T`Der Logarithmus ist nur für positive Zahlen definiert: \(x - 3 > 0 \Rightarrow x > 3\). Bei \(x = 3\) wäre das Argument 0 – das ist nicht erlaubt, daher nicht \(x \ge 3\).`],
+    [T`\sqrt{x + 2}`, T`Unter der Wurzel darf nichts Negatives stehen, 0 ist aber erlaubt: \(x + 2 \ge 0 \Rightarrow x \ge -2\).`],
+    [T`g(x) = f(x - 2) + 1`, T`\(x - 2\) im Argument verschiebt nach <b>rechts</b> (der Graph erreicht denselben Wert 2 Einheiten später), das \(+1\) außen verschiebt nach <b>oben</b>.`],
+    [T`Der Graph von \(-f(x)\)`, T`Jeder Funktionswert wechselt das Vorzeichen (\(y \to -y\)), \(x\) bleibt gleich – das ist die Spiegelung an der \(x\)-Achse. An der \(y\)-Achse spiegelt dagegen \(f(-x)\).`],
+    [`Was unterscheidet eine Funktion`, T`Eine Funktion ordnet jedem \(x\) aus dem Definitionsbereich <b>genau einen</b> \(y\)-Wert zu. Umgekehrt darf ein \(y\) mehrfach vorkommen (z. B. \(x^2\) bei \(x = \pm 2\)).`],
+    [T`3x^2 - x^5 + 7`, T`Der Grad ist der höchste vorkommende Exponent – hier \(x^5\), also Grad 5. Die Reihenfolge der Summanden spielt keine Rolle.`],
+    [`Was bedeutet die 100`, T`Bei \(x = 0\) ist \(f(0) = 100\): Das ist der Preis, bei dem nichts mehr abgesetzt wird – der Höchstpreis. Die Sättigungsmenge wäre die Nullstelle \(x = 50\).`],
+    [`Welche Funktion ist eine Exponentialfunktion`, T`Bei einer Exponentialfunktion steht die Variable im <b>Exponenten</b>: \(2^x\). Bei \(x^2\) steht sie in der Basis (Potenzfunktion), \(2x\) ist linear.`],
+    [T`\(\ln(e) =\)`, T`\(\ln\) ist der Logarithmus zur Basis \(e\): gesucht ist der Exponent mit \(e^{?} = e\), also 1. (\(\ln 1 = 0\), nicht \(\ln e\).)`],
+    [T`Was gilt für \(f(x) = e^x\)`, T`\(e^x > 0\) für alle \(x\), es gibt also keine Nullstelle; \(e^0 = 1\). Wegen \(f'(x) = e^x > 0\) wächst sie streng monoton, und wegen \(f''(x) = e^x > 0\) ist sie konvex, nicht konkav.`],
+  ],
+  nullmc: [
+    [`Polynom 4. Grades höchstens`, T`Ein Polynom vom Grad \(n\) hat höchstens \(n\) reelle Nullstellen – man kann höchstens \(n\) Linearfaktoren \((x - x_i)\) abspalten. Bei Grad 4 also höchstens 4.`],
+    [`Ein Polynom 3. Grades hat immer`, T`Bei ungeradem Grad geht \(f\) für \(x \to -\infty\) und \(x \to \infty\) in entgegengesetzte Richtungen, also gibt es einen Vorzeichenwechsel und mindestens eine Nullstelle. Drei müssen es nicht sein (z. B. \(x^3 + x\) hat nur \(x = 0\)).`],
+    [T`Ist \(x_1\) Nullstelle von \(f\)`, T`Aus \(f(x_1) = 0\) folgt, dass sich der Linearfaktor \((x - x_1)\) abspalten lässt; der Rest \(g\) hat einen Grad weniger. Das ist die Grundlage der Polynomdivision. \((x + x_1)\) gehört zur Nullstelle \(-x_1\).`],
+    [`Satz von Vieta`, T`Aus \((x - x_1)(x - x_2) = x^2 - (x_1 + x_2)x + x_1x_2\) liest man ab: \(p = -(x_1 + x_2)\) und \(q = x_1 x_2\). Also \(x_1 + x_2 = -p\), \(x_1x_2 = q\).`],
+    [`ganzzahlige Nullstellen`, T`Setzt man eine ganzzahlige Nullstelle \(x_0\) ein, steht \(a_0 = -x_0\,(x_0^{n-1} + \dots)\) da – \(x_0\) muss also \(a_0\) teilen. Man probiert daher die Teiler von \(a_0\) (mit beiden Vorzeichen).`],
+    [`Die Gewinnschwelle ist`, T`Die Gewinnschwelle ist die Menge, ab der erstmals Gewinn entsteht: \(G(x) = 0\) und danach \(G > 0\) – also die kleinste positive Nullstelle von \(G\). Das Gewinnmaximum ist etwas anderes.`],
+    [T`Achsenabschnitt von \(f\)`, T`Die \(y\)-Achse ist die Gerade \(x = 0\); der Schnittpunkt ist daher \((0 \mid f(0))\). Nullstellen sind die Schnittpunkte mit der \(x\)-Achse.`],
+    [T`(x^3 - 1) : (x - 1)`, T`Probe durch Ausmultiplizieren: \((x - 1)(x^2 + x + 1) = x^3 + x^2 + x - x^2 - x - 1 = x^3 - 1\). ✓`],
+    [`Bei einer Polstelle einer rationalen Funktion`, T`An einer Polstelle wird der Nenner 0, der Zähler aber nicht (nach vollständigem Kürzen) – der Betrag von \(f\) wächst dort über alle Grenzen. Sind Zähler <b>und</b> Nenner 0, muss man erst kürzen: Dann kann es eine hebbare Lücke oder eine Polstelle sein.`],
+    [T`\frac{(x - 2)(x + 1)}{(x - 2)(x - 5)}`, T`Der Faktor \((x - 2)\) steht im Zähler und im Nenner und kürzt sich weg: \(f(x) = \frac{x + 1}{x - 5}\) für \(x \ne 2\). Danach ist der Nenner bei \(x = 2\) nicht mehr 0 → <b>hebbare Lücke</b>. Eine Polstelle liegt bei \(x = 5\), wo nur der Nenner 0 wird.`],
+    [`„echt gebrochen“`, T`Echt gebrochen heißt: Zählergrad \(<\) Nennergrad (wie ein echter Bruch \(\frac23\)). Ist der Zählergrad gleich oder größer, ist \(f\) unecht gebrochen und lässt sich per Polynomdivision zerlegen.`],
+    [`liefert Rest 5`, T`Es gilt \(f(x) = (x - 3)\cdot g(x) + 5\). Setzt man \(x = 3\) ein, fällt der erste Teil weg: \(f(3) = 5\). Eine Nullstelle bei 3 gäbe es nur bei Rest 0.`],
+  ],
+  limmc: [
+    [T`\frac{3x^2 + 1}{6x^2 - x}`, T`Zähler- und Nennergrad sind gleich (2): Der Grenzwert ist der Quotient der Leitkoeffizienten, \(\frac36 = \frac12\).`],
+    [T`\frac{2x + 5}{x^2 + 1}`, T`Der Nennergrad (2) ist größer als der Zählergrad (1): Der Nenner wächst schneller, der Bruch geht gegen 0.`],
+    [T`\frac{x^3}{x^2 + 4}`, T`Der Zählergrad (3) ist größer als der Nennergrad (2) und beide Leitkoeffizienten sind positiv: \(\frac{x^3}{x^2 + 4} \approx x \to \infty\).`],
+    [T`\lim_{x\to\infty} e^{-x}`, T`\(e^{-x} = \frac{1}{e^x}\) und \(e^x \to \infty\), also geht der Bruch gegen 0. Er bleibt dabei immer positiv.`],
+    [T`x\,e^{x}`, T`Für \(x \to -\infty\) geht \(x \to -\infty\), aber \(e^x \to 0\) viel schneller – die Exponentialfunktion „gewinnt“. Das Produkt geht gegen 0 (von unten).`],
+    [T`\frac{\ln x}{x}`, T`\(\ln x\) wächst zwar unbeschränkt, aber viel langsamer als \(x\). Der Nenner gewinnt, der Bruch geht gegen 0.`],
+    [T`\lim_{x\to 0^+} \ln x`, T`\(\ln x\) ist die Umkehrfunktion von \(e^x\): Für \(x \to 0^+\) braucht man immer stärker negative Exponenten, also \(\ln x \to -\infty\). (\(\ln 1 = 0\), nicht \(\ln 0\).)`],
+    [T`\lim_{x\to 0^-} \frac1x`, T`Für \(x\) knapp unter 0 (z. B. \(-0{,}001\)) ist \(\frac1x\) betragsmäßig riesig und negativ (\(-1000\)) → \(-\infty\). Von rechts ginge es gegen \(+\infty\).`],
+    [T`\left(1 + \frac1x\right)^x`, T`Das ist die Definition der Eulerschen Zahl: \(\lim (1 + \frac1x)^x = e \approx 2{,}718\). Die Basis geht zwar gegen 1, aber der Exponent gegen \(\infty\) – „\(1^\infty\)“ ist kein eindeutiger Wert.`],
+    [T`(x^3 - 5x)`, T`Für große \(|x|\) bestimmt der höchste Term \(x^3\) das Verhalten. Für \(x \to -\infty\) ist \(x^3 \to -\infty\) (ungerade Potenz behält das Vorzeichen).`],
+    [T`\frac{5 - 2x^2}{x^2}`, T`Gleicher Grad im Zähler und Nenner: Quotient der Leitkoeffizienten \(\frac{-2}{1} = -2\). Alternativ: \(\frac{5}{x^2} - 2 \to 0 - 2\).`],
+    [T`\frac{4x - 1}{2x + 3}`, T`Zähler- und Nennergrad sind gleich, also waagerechte Asymptote \(y = \frac42 = 2\). (Zusätzlich gibt es die senkrechte Asymptote \(x = -1{,}5\), wo der Nenner 0 wird.)`],
+  ],
+  dmc: [
+    [T`f(x) = 5^x`, T`Mit \(5^x = e^{x\ln 5}\) und der Kettenregel folgt \((5^x)' = 5^x\cdot\ln 5\). Die Potenzregel \(x\cdot 5^{x-1}\) gilt nur, wenn die Variable in der Basis steht.`],
+    [T`e^{x^2}`, T`Es ist eine Verkettung: äußere Funktion \(e^u\), innere \(u = x^2\). Kettenregel: \((e^{x^2})' = e^{x^2}\cdot 2x\).`],
+    [T`\log_2 x`, T`Umschreiben: \(\log_2 x = \frac{\ln x}{\ln 2}\). \(\ln 2\) ist eine Konstante, also \((\log_2 x)' = \frac{1}{\ln 2}\cdot\frac1x = \frac{1}{x\ln 2}\).`],
+    [T`\frac{1}{x^3}`, T`Als Potenz schreiben: \(x^{-3}\). Potenzregel: \(-3\,x^{-4} = -\frac{3}{x^4}\). Der Exponent wird um 1 kleiner (\(-3 \to -4\)), nicht größer.`],
+    [`Die Grenzkosten sind`, T`Grenzkosten sind die Ableitung \(K'(x)\) – sie geben näherungsweise die Kostenänderung bei einer zusätzlichen Einheit an. \(K(x)/x\) sind dagegen die Stückkosten.`],
+    [T`Was gibt \(f'(x_0)\) geometrisch an`, T`Die Ableitung ist der Grenzwert der Sekantensteigungen – also die Steigung der Tangente an der Stelle \(x_0\). Die Krümmung beschreibt \(f''\).`],
+    [T`\(f(x) = |x|\) ist bei \(x = 0\)`, T`Der Graph hat bei 0 keinen Sprung (stetig), aber einen Knick: Links ist die Steigung \(-1\), rechts \(+1\). Es gibt keine eindeutige Tangente, also nicht differenzierbar.`],
+    [T`\left(\sqrt x\right)'`, T`\(\sqrt x = x^{1/2}\), Potenzregel: \(\frac12 x^{-1/2} = \frac{1}{2\sqrt x}\).`],
+    [T`(\ln|x|)'`, T`Für \(x > 0\) ist das \((\ln x)' = \frac1x\). Für \(x < 0\) gilt \(\ln(-x)\), Kettenregel: \(\frac{1}{-x}\cdot(-1) = \frac1x\). In beiden Fällen also \(\frac1x\).`],
+    [T`Die Ableitung von \(f(x)\cdot g(x)\)`, T`Produktregel: \((fg)' = f'g + fg'\) – jeweils ein Faktor wird abgeleitet, der andere bleibt stehen. \(f'g'\) ist ein typischer Fehler.`],
+    [`Was beschreibt die zweite Ableitung`, T`\(f''\) ist die Ableitung der Steigung, sie gibt also an, wie sich die Steigung ändert: \(f'' > 0\) Linkskrümmung, \(f'' < 0\) Rechtskrümmung.`],
+    [T`Ist \(f\) differenzierbar in \(x_0\)`, T`Differenzierbarkeit ist die stärkere Eigenschaft: Wer eine Tangente hat, kann keinen Sprung haben. Also differenzierbar ⇒ stetig. Umgekehrt gilt das nicht (Beispiel \(|x|\)).`],
+    [`Der Mittelwertsatz besagt`, T`Für \(f\) stetig auf \([a,b]\) und differenzierbar auf \((a,b)\) gibt es ein \(\xi\) mit \(f'(\xi) = \frac{f(b) - f(a)}{b - a}\): Die Tangente dort ist parallel zur Sekante durch die Randpunkte.`],
+    [T`\((\sin x)' =\)`, T`Merkkreis: \(\sin \to \cos \to -\sin \to -\cos \to \sin\). Die erste Ableitung von \(\sin x\) ist also \(\cos x\).`],
+    [T`\((\cos x)' =\)`, T`Merkkreis: \(\sin \to \cos \to -\sin \to -\cos\). Die Ableitung von \(\cos x\) ist \(-\sin x\) (mit Minus!).`],
+    [`Die vierte Ableitung von`, T`\(\sin \to \cos \to -\sin \to -\cos \to \sin\): Nach vier Ableitungen ist man wieder bei \(\sin x\).`],
+    [T`\sin(5x)`, T`Kettenregel: äußere Ableitung \(\cos(5x)\) mal innere Ableitung \((5x)' = 5\) ergibt \(5\cos(5x)\). Das Argument \(5x\) bleibt in der äußeren Funktion stehen.`],
+  ],
+  eigmc: [
+    [T`f(1) = -2\) und \(f(4) = 3`, T`Zwischenwertsatz: \(f\) ist stetig und wechselt zwischen 1 und 4 das Vorzeichen, also gibt es dort mindestens eine Nullstelle. Wie viele es genau sind und ob \(f\) monoton ist, weiß man nicht.`],
+    [T`Wann ist \(f\) auf einem Intervall konvex`, T`Konvex (linksgekrümmt) heißt: Die Steigung nimmt zu, also \(f'' \ge 0\). \(f' \ge 0\) beschreibt nur Wachstum, \(f'' \le 0\) wäre konkav.`],
+    [`stetig, aber nicht differenzierbar`, T`\(|x|\) hat bei 0 keinen Sprung, aber einen Knick (Steigung links \(-1\), rechts \(+1\)). \(x^2\) und \(e^x\) sind überall differenzierbar, \(\frac1x\) ist bei 0 gar nicht definiert.`],
+    [`damit eine Umkehrfunktion existiert`, T`Umkehrbar ist \(f\) genau dann, wenn jeder \(y\)-Wert nur einmal angenommen wird (injektiv) – sonst wüsste man nicht, welches \(x\) zurückgehört. Strenge Monotonie stellt das sicher. Stetig allein reicht nicht (z. B. \(x^2\)).`],
+    [`Satz vom Maximum und Minimum`, T`Eine stetige Funktion auf einem <b>abgeschlossenen, beschränkten</b> Intervall \([a,b]\) nimmt dort ein globales Maximum und Minimum an. Auf ganz \(\text{ℝ}\) gilt das nicht (z. B. \(e^x\)).`],
+    [T`\frac{1}{x - 2}\) hat bei \(x = 2`, T`Bei \(x = 2\) wird der Nenner 0, der Zähler (1) aber nicht. Der Betrag wächst über alle Grenzen → Polstelle.`],
+    [T`Gilt \(f'(x) > 0\) auf einem Intervall`, T`Positive Steigung überall bedeutet: Der Graph steigt durchgehend – \(f\) ist streng monoton wachsend. Über die Krümmung sagt \(f'\) nichts.`],
+    [`auf ganz ℝ beschränkt`, T`Wegen \(1 + x^2 \ge 1\) gilt \(0 < \frac{1}{1 + x^2} \le 1\). \(x^2\) und \(e^x\) wachsen unbeschränkt, \(\ln x\) ist gar nicht auf ganz ℝ definiert.`],
+    [T`Der Graph von \(f^{-1}\)`, T`Bei der Umkehrfunktion werden \(x\) und \(y\) vertauscht: Aus dem Punkt \((a \mid b)\) wird \((b \mid a)\). Das ist die Spiegelung an der Geraden \(y = x\).`],
+    [T`Welche Funktion ist auf \((0, \infty)\) konkav`, T`\((\ln x)'' = -\frac{1}{x^2} < 0\), also konkav. Bei \(e^x\), \(x^2\) und \(\frac1x\) (für \(x > 0\)) ist die zweite Ableitung positiv – die sind konvex.`],
+    [`Eine konvexe Funktion liegt`, T`Konvex (linksgekrümmt, „nach oben offen“ wie \(x^2\)): Verbindet man zwei Graphenpunkte, liegt der Graph dazwischen <b>unter</b> dieser Strecke.`],
+    [`Ein endlicher Sprung ist`, T`Bei einem Sprung springt der Graph von einem Wert auf einen anderen – \(f\) ist dort nicht stetig. Mit Nullstellen oder Wendestellen hat das nichts zu tun.`],
+    [`globalem und lokalem Maximum`, T`Lokal heißt: größter Wert nur in der näheren Umgebung. Global heißt: größter Wert auf dem ganzen Definitionsbereich. Jedes globale Maximum im Inneren ist auch lokal, aber nicht umgekehrt.`],
+    [T`Ihre Umkehrfunktion \(x(p)\) heißt`, T`\(p(x)\) gibt an, welcher Preis zu einer Absatzmenge gehört. Umgekehrt gibt \(x(p)\) an, welche Menge zum Preis \(p\) nachgefragt wird – das ist die Nachfragefunktion.`],
+    [`aber verschieden. Welche Unstetigkeit`, T`Beide Seiten nähern sich jeweils einem festen, endlichen Wert, aber nicht demselben – der Graph springt. Das ist ein endlicher Sprung. Bei einer hebbaren Lücke wären beide Grenzwerte gleich.`],
+    [`Beide einseitigen Grenzwerte sind gleich`, T`Gleiche einseitige Grenzwerte heißt: Der Graph läuft von beiden Seiten auf denselben Punkt zu, nur fehlt der Funktionswert. Setzt man \(f(x_0)\) gleich diesem Grenzwert, ist die Lücke „behoben“.`],
+    [T`f^{-1}(x) = \sqrt x`, T`\(x^2\) nimmt jeden positiven Wert zweimal an (bei \(\pm x\)). Schränkt man auf \(x \ge 0\) ein, ist \(f\) streng monoton steigend und die Umkehrfunktion ist \(\sqrt x\) (die ebenfalls nur Werte \(\ge 0\) liefert).`],
+  ],
+  extmc: [
+    [T`\(f'(x_0) = 0\) und \(f''(x_0) > 0\)`, T`Waagerechte Tangente und Linkskrümmung („nach oben offen“): Der Graph liegt um \(x_0\) herum oberhalb – lokales Minimum. Bei \(f'' < 0\) wäre es ein Maximum.`],
+    [`nur <b>notwendig</b>`, T`In jedem lokalen Extremum einer differenzierbaren Funktion im Inneren des Definitionsbereichs ist \(f'(x_0) = 0\) – notwendig. Es reicht aber nicht (z. B. \(x^3\) bei 0). Erst \(f'(x_0) = 0\) und \(f''(x_0) \ne 0\) zusammen sind hinreichend.`],
+    [T`\(f''(x_0) = 0\) und \(f'''(x_0) > 0\)`, T`\(f''' > 0\) heißt: \(f''\) steigt durch 0, wechselt also von negativ (rechtsgekrümmt) zu positiv (linksgekrümmt). Wendestelle mit Übergang rechts → links.`],
+    [`Im Gewinnmaximum gilt`, T`\(G(x) = E(x) - K(x)\), notwendige Bedingung \(G'(x) = 0\) ⇒ \(E'(x) = K'(x)\): Grenzerlös = Grenzkosten. „Erlös = Kosten“ beschreibt dagegen Gewinnschwelle und Gewinngrenze.`],
+    [T`f(x) = x^4\): Bei \(x = 0`, T`\(x^4 \ge 0\) und \(f(0) = 0\), also ist 0 ein (globales) Minimum. Weil \(f''(0) = 0\) ist, liefert der \(f''\)-Test hier keine Aussage – man muss z. B. den Vorzeichenwechsel von \(f'\) prüfen.`],
+    [`globale Extrema auf einem abgeschlossenen`, T`Das globale Extremum kann im Inneren (dann ist es ein lokales) <b>oder</b> am Rand liegen. Deshalb vergleicht man die Funktionswerte der lokalen Extrema mit \(f(a)\) und \(f(b)\).`],
+    [`Eine stationäre Stelle ist`, T`Stationär heißt: Die Steigung ist 0, also \(f'(x_0) = 0\). Das kann ein Extremum sein, aber auch ein Sattelpunkt (z. B. \(x^3\) bei 0).`],
+    [T`Bei \(f(x) = x^3\) ist \(x = 0\)`, T`\(f'(0) = 0\) (waagerechte Tangente) und \(f''(0) = 0\), \(f'''(0) = 6 \ne 0\) → Wendepunkt. Da \(f\) überall steigt, ist es kein Extremum, sondern ein Sattelpunkt.`],
+    [`Das Erlösmaximum liegt`, T`\(E(x) = (a - bx)\,x = ax - bx^2\), \(E'(x) = a - 2bx = 0\) ⇒ \(x = \frac{a}{2b}\) – genau die halbe Sättigungsmenge \(\frac ab\).`],
+    [`Minimum der Stückkosten`, T`Stückkosten \(k(x) = \frac{K(x)}{x}\), Quotientenregel: \(k'(x) = \frac{K'(x)\,x - K(x)}{x^2} = 0\) ⇒ \(K'(x) = \frac{K(x)}{x}\). Im Minimum schneidet die Grenzkostenkurve die Stückkostenkurve.`],
+  ],
+  rfmc: [
+    [`Wozu dient die Regula falsi`, T`Die Regula falsi ist ein Näherungsverfahren für Nullstellen, wenn sich \(f(x) = 0\) nicht direkt auflösen lässt (z. B. bei Effektivzinsen).`],
+    [`Voraussetzung braucht man für die Startwerte`, T`Damit zwischen \(a\) und \(b\) sicher eine Nullstelle liegt, braucht man einen Vorzeichenwechsel (\(f(a)\cdot f(b) < 0\)) und Stetigkeit – dann greift der Zwischenwertsatz.`],
+    [`Auf welchem Satz beruht`, T`Der Zwischenwertsatz garantiert bei stetigem \(f\) und Vorzeichenwechsel eine Nullstelle im Intervall. Darauf baut das Verfahren auf, indem es das Intervall immer weiter verkleinert.`],
+    [T`Was ist \(x_1\) geometrisch`, T`Man verbindet \((a \mid f(a))\) und \((b \mid f(b))\) durch eine Gerade (Sekante) und nimmt deren Nullstelle als neue Näherung. Eine Tangente verwendet erst das Newton-Verfahren.`],
+    [`Wann bricht man das Verfahren ab`, T`Man rechnet so lange, bis \(f(x_n)\) nahe genug an 0 liegt (bzw. sich \(x_n\) in der gewünschten Genauigkeit nicht mehr ändert). Eine feste Schrittzahl gibt es nicht.`],
+    [`in der Finanzmathematik eingesetzt`, T`Rendite bzw. Effektivzins stecken in einer Gleichung höheren Grades (Barwert der Zahlungen = Preis), die man nicht nach \(r\) auflösen kann – also sucht man die Nullstelle näherungsweise. Barwerte rechnet man direkt aus.`],
+    [`von der Intervallhalbierung`, T`Beide schließen die Nullstelle ein. Die Intervallhalbierung teilt immer in der Mitte, die Regula falsi am Sekantenschnittpunkt – sie nutzt also die Funktionswerte und ist meist schneller.`],
+    [T`Gilt \(f(x_1) = 0\), dann`, T`Ist der Funktionswert an der neuen Stelle exakt 0, hat man die Nullstelle bereits gefunden und ist fertig.`],
+    [`Konvergiert die Regula falsi immer`, T`Bei jedem Schritt behält man das Teilintervall mit Vorzeichenwechsel – die Nullstelle bleibt also immer eingeschlossen, und die Näherungen laufen auf sie zu (manchmal nur langsam).`],
+    [T`Ist \(f\) linear, liefert`, T`Bei einer Geraden ist die Sekante die Gerade selbst – ihre Nullstelle ist also schon im ersten Schritt die exakte Nullstelle von \(f\).`],
+    [`dasselbe Vorzeichen haben`, T`Ohne Vorzeichenwechsel ist nicht gesichert, dass dazwischen eine Nullstelle liegt (es können auch zwei oder keine sein). Man muss neue Startwerte mit \(f(a)\cdot f(b) < 0\) suchen.`],
+  ],
+  methmc: [
+    [`Zinsen nicht mitverzinst`, T`Bei der einfachen Verzinsung werden die Zinsen nur auf das Anfangskapital berechnet: \(K_t = K_0(1 + rt)\). Bei exponentieller und stetiger Verzinsung entstehen Zinseszinsen.`],
+    [`unter einem Jahr liefert die einfache`, T`Für \(0 < t < 1\) gilt \((1 + r)^t < 1 + rt\) – die Exponentialkurve liegt zwischen 0 und 1 unter der Geraden. Erst ab \(t > 1\) bringt die exponentielle Verzinsung mehr.`],
+    [`Was ist der Diskontfaktor`, T`Der Zinsfaktor bringt ein Kapital in die Zukunft (\(K_t = K_0\cdot ZF\)), der Diskontfaktor zurück auf heute (\(K_0 = K_t\cdot DF\)). Also \(DF = \frac{1}{ZF}\).`],
+    [`act/360`, T`„act“ steht für die tatsächliche (actual) Anzahl der Zinstage, „360“ für das Jahr mit 360 Tagen: \(t = \frac{\text{Tage}}{360}\). 30 Tage pro Monat wäre 30/360.`],
+    [`negativem Zinssatz`, T`Mit \(r < 0\) ist z. B. \(ZF = (1 + r)^t < 1\) – das Endkapital ist kleiner als das Anfangskapital. Die Formeln gelten unverändert.`],
+    [T`unterjähriger Verzinsung mit \(m = 4\)`, T`Pro Quartal gibt es den Zinssatz \(\frac r4\), und in \(t\) Jahren gibt es \(4t\) Quartale: \(ZF = \left(1 + \frac r4\right)^{4t}\).`],
+    [`Grenzfall der unterjährigen`, T`Lässt man die Anzahl der Zinsperioden \(m\) gegen \(\infty\) gehen, gilt \(\left(1 + \frac rm\right)^{mt} \to e^{rt}\) – das ist die stetige Verzinsung.`],
+  ],
+  rentemc: [
+    [`Vorschüssig bedeutet`, T`Vorschüssig: Die Zahlung erfolgt zu <b>Beginn</b> jeder Periode (wie eine Miete). Nachschüssig: am Ende (wie Zinsen auf ein Sparbuch).`],
+    [`vorschüssiger und nachschüssiger Rentenbarwert`, T`Vorschüssig kommt jede Zahlung eine Periode früher und wird deshalb eine Periode weniger abgezinst – jeder Summand ist um den Faktor \((1 + r)\) größer: \(B_{\text{vor}} = (1 + r)\,B_{\text{nach}}\).`],
+    [`ewige Rente keinen Endwert`, T`Bei einer ewigen Rente gibt es keinen Endzeitpunkt, auf den man aufzinsen könnte – die Summe der aufgezinsten Zahlungen wächst unbeschränkt. Der Barwert \(\frac{Z}{r}\) ist dagegen endlich.`],
+    [`Annuitätendarlehen ist über die Laufzeit konstant`, T`Die Annuität (Zins + Tilgung) ist jedes Jahr gleich. Da die Restschuld sinkt, wird der Zinsanteil kleiner und der Tilgungsanteil entsprechend größer.`],
+    [`ewigen Rente mit Wachstum`, T`Barwert \(B = \frac{Z}{r - g}\): Nur für \(g < r\) ist der Nenner positiv und die Summe endlich. Bei \(g \ge r\) wachsen die Zahlungen mindestens so schnell, wie sie abgezinst werden.`],
+    [T`Was gilt für \(EWF\) und \(BWF\)`, T`Endwert und Barwert derselben Rente unterscheiden sich nur durch das Aufzinsen über \(n\) Jahre: \(E = B\cdot(1 + r)^n\). Für die Faktoren gilt dasselbe.`],
+    [`Steigt der Zinssatz, so sinkt bei gleicher Rente`, T`Der Barwert entsteht durch Abzinsen. Bei höherem Zins wird stärker abgezinst, also sinkt er. Der Endwert steigt dagegen, weil stärker aufgezinst wird.`],
+  ],
+  effmc: [
+    [`Der Effektivzinssatz (interne Zinsfuß)`, T`Der interne Zinsfuß ist genau der Zinssatz, bei dem der Barwert aller Zahlungen dem Preis entspricht – also der Nettobarwert 0 ist.`],
+    [`notiert unter 100. Dann ist die Rendite`, T`Wer unter 100 kauft, bekommt den Kupon <b>und</b> am Ende einen Kursgewinn bis 100. Die Rendite liegt daher über dem Kupon. Über 100 wäre es umgekehrt.`],
+    [`Praktikerformel gedacht`, T`Die Renditegleichung lässt sich meist nicht direkt lösen. Die Praktikerformel verteilt den Kursgewinn bzw. -verlust linear über die Laufzeit und liefert so schnell eine Näherung – sie ist nicht exakt.`],
+    [`Annahme steckt im Renditekonzept`, T`Die Rendite ist ein einziger Zinssatz für alle Zahlungszeitpunkte – das entspricht einer flachen Zinsstruktur. Mit Spot Rates würde man jede Laufzeit unterschiedlich abzinsen.`],
+    [`zwei interne Zinsfüße`, T`Die Barwertgleichung ist ein Polynom in \(q = 1 + r\). Nach der Vorzeichenregel kann es höchstens so viele positive Lösungen geben, wie der Zahlungsstrom das Vorzeichen wechselt – bei zwei Wechseln also bis zu zwei.`],
+    [`Ein Disagio führt dazu`, T`Beim Disagio bekommt der Kreditnehmer weniger ausgezahlt, zahlt aber Zinsen und Tilgung auf den vollen Betrag. Bezogen auf das tatsächlich erhaltene Geld ist die Belastung höher – der Effektivzins liegt über dem Nominalzins.`],
+    [`Effektivzins einer Einmalanlage`, T`Aus \(K_t = A\,(1 + r)^t\) folgt \(1 + r = \sqrt[t]{K_t/A}\), also \(r = \sqrt[t]{K_t/A} - 1\).`],
+    [`Renditegleichung meist nicht direkt lösen`, T`Bei \(n\) Jahren steht \(q = 1 + r\) bis zur \(n\)-ten Potenz in der Gleichung. Ab \(n = 3\) gibt es keine einfache Lösungsformel mehr – man nähert numerisch (Regula falsi) oder mit der Praktikerformel.`],
+    [`Rendite einer 3-jährigen Kuponanleihe praktisch`, T`Bei 3 Jahren entsteht eine Gleichung 3. Grades in \(q = 1 + r\) – die p-q-Formel gilt nur für Grad 2. Also numerisch (Regula falsi) oder näherungsweise mit der Praktikerformel.`],
+    [`Rendite und Kurs einer Anleihe bewegen sich`, T`Der Kurs ist der Barwert der festen Zahlungen. Steigt der Abzinsungssatz (die Rendite), sinkt der Barwert – und umgekehrt.`],
+    [`Kredits mit Gebühren`, T`Gebühren erhöhen die Kosten, ohne dass mehr Geld ausgezahlt wird. Der Zinssatz, bei dem Auszahlung und Rückzahlungen gleichwertig sind, liegt deshalb über dem Nominalzins.`],
+    [`positive und eine negative Lösung`, T`Gelöst wird nach \(q = 1 + r\). Die zweite Lösung ist \(q < 0\), also \(r < -100\,\%\) – das ergibt ökonomisch keinen Sinn. Die gesuchte Rendite gehört zur positiven Lösung \(q > 0\) (sie kann selbst durchaus leicht negativ sein).`],
+    [`Yield to Maturity`, T`Die YTM ist die Rendite bis zur Fälligkeit: der eine Zinssatz, mit dem abgezinst der Barwert aller Kupons und der Tilgung genau dem Preis entspricht. Der Kupon ist dagegen fest vereinbart.`],
+  ],
+  bwmc: [
+    [T`Was gilt bei \(B_{\text{net}} < 0\)`, T`\(B_{\text{net}} < 0\) heißt: Die Zahlungen sind, mit dem Opportunitätszins abgezinst, weniger wert als der Preis. Die Alternativanlage bringt mehr – die Investition lohnt sich nicht.`],
+    [`Steigt der Marktzinssatz, so`, T`Die Zahlungen der Anleihe (Kupons, Tilgung) sind fest. Wird mit höherem Zins abgezinst, ist ihr Barwert kleiner. Der Kupon ändert sich nicht.`],
+    [T`Kupon bei Marktzins \(3\,\%\)`, T`Die Anleihe zahlt mehr Zinsen als der Markt (5 % statt 3 %). Für diesen Vorteil zahlt man mehr als den Nennwert – sie notiert über pari. Wie weit über 100, hängt von der Laufzeit ab.`],
+    [`Was ist der Opportunitätszinssatz`, T`Der Opportunitätszins ist der Ertrag, auf den man verzichtet, weil man nicht die beste vergleichbare Alternative wählt. Er dient als Abzinsungssatz beim Barwert.`],
+    [`Der Barwert ist`, T`Der Barwert ist der heutige Wert aller zukünftigen Zahlungen: Jede wird mit \(\frac{1}{(1 + r)^t}\) auf heute abgezinst und dann aufsummiert. Die bloße Summe würde den Zeitwert des Geldes ignorieren.`],
+    [`Je später eine Zahlung erfolgt`, T`Der Abzinsungsfaktor \(\frac{1}{(1 + r)^t}\) wird für \(r > 0\) mit wachsendem \(t\) kleiner – spätere Zahlungen sind heute weniger wert.`],
+    [`Clean Price`, T`Der Clean Price ist der notierte Kurs ohne die seit dem letzten Kupontermin aufgelaufenen Stückzinsen. Mit Stückzinsen heißt er Dirty Price (tatsächlich zu zahlen).`],
+    [`Preis über dem fairen Barwert`, T`\(B_{\text{net}} = \text{Barwert} - \text{Preis}\). Ist der Preis höher als der Barwert, wird \(B_{\text{net}}\) negativ – die Anleihe ist zu teuer, kein Kaufsignal.`],
+  ],
+  transmc: [
+    [`Welcher Zinssatz ist am kleinsten`, T`Je häufiger Zinsen gutgeschrieben und mitverzinst werden, desto kleiner muss der Nominalsatz für denselben Ertrag sein. Stetig ist der Extremfall: z. B. \(r_{\text{exp}} = 5\,\%\) entspricht \(r_{\text{stet}} = \ln 1{,}05 \approx 4{,}88\,\%\).`],
+    [`in den Effektivzinssatz um`, T`Angebote mit unterschiedlicher Verzinsung (monatlich, stetig, …) kann man nicht direkt vergleichen. Umgerechnet auf einen jährlichen Effektivzins werden sie vergleichbar.`],
+    [`Umrechnungsformeln zwischen den Methoden`, T`Zwei Zinssätze sind gleichwertig, wenn sie in derselben Zeit denselben Zinsfaktor ergeben, z. B. \(e^{r_{\text{stet}}t} = (1 + r_{\text{exp}})^t\). Daraus löst man nach dem gesuchten Satz auf.`],
+    [T`\lim_{m\to\infty}\left(1 + \frac rm\right)^{mt}`, T`Das ist der Grenzübergang zur stetigen Verzinsung: \(\left(1 + \frac rm\right)^{m} \to e^r\), also insgesamt \(e^{rt}\).`],
+    [`bei halbjährlicher Verzinsung`, T`Gleichsetzen: \(\left(1 + \frac r2\right)^2 = 1{,}05 \Rightarrow r = 2\left(\sqrt{1{,}05} - 1\right) \approx 4{,}94\,\%\). Wegen des Zinseszinses im Halbjahr reicht ein etwas kleinerer Satz als 5 %.`],
+    [`monatlicher Gutschrift von 4 %`, T`\(\left(1 + \frac{0{,}04}{12}\right)^{12} - 1 \approx 4{,}07\,\%\): Durch die monatliche Mitverzinsung ist der Effektivzins etwas größer als 4 %.`],
+    [T`r_{\text{stet}} = \ln(1 + r_{\text{exp}})`, T`Beide Methoden sollen denselben Zinsfaktor liefern: \(e^{r_{\text{stet}}t} = (1 + r_{\text{exp}})^t\). Logarithmieren und durch \(t\) teilen ergibt \(r_{\text{stet}} = \ln(1 + r_{\text{exp}})\).`],
+    [`einfach ↔ exponentiell von der Laufzeit`, T`Aus \(1 + r_{\text{einf}}\,t = (1 + r_{\text{exp}})^t\) folgt \(r_{\text{einf}} = \frac{(1 + r_{\text{exp}})^t - 1}{t}\) – das hängt von \(t\) ab. Bei exponentiell ↔ stetig kürzt sich \(t\) dagegen heraus.`],
+  ],
+  pfmc: [
+    [`gleich dem gewichteten Durchschnitt der Einzelrisiken`, T`Bei \(\rho = 1\) wird \(\sigma_z^2 = (w\sigma_x + (1-w)\sigma_y)^2\), also \(\sigma_z = w\sigma_x + (1-w)\sigma_y\). Bei jedem \(\rho < 1\) ist das Risiko für \(0 < w < 1\) kleiner – das ist der Diversifikationseffekt.`],
+    [`niedrigere Korrelation zwischen zwei Aktien`, T`Die Korrelation steckt nur in der Varianzformel (\(2w(1-w)\rho\sigma_x\sigma_y\)), nicht in der Renditeformel. Kleineres \(\rho\) senkt also das Risiko, die mittlere Rendite bleibt gleich.`],
+    [`Die mittlere Portfoliorendite`, T`\(\bar z = w\,\bar x + (1 - w)\,\bar y\) – ein gewichteter Durchschnitt der Einzelrenditen. Korrelation und Standardabweichungen kommen darin nicht vor.`],
+    [`nicht beseitigen`, T`Das unsystematische Risiko einzelner Unternehmen gleicht sich in einem breiten Portfolio aus. Das systematische Risiko (Konjunktur, Zinsen) trifft alle Aktien gemeinsam und bleibt.`],
+    [`Durch Diversifikation sinkt`, T`Die erwartete Rendite ist der gewichtete Durchschnitt und ändert sich nicht. Weil sich Schwankungen teilweise ausgleichen (\(\rho < 1\)), sinkt aber das Risiko.`],
+    [`Bei ρ = −1 lässt sich das Risiko`, T`Bei \(\rho = -1\) gilt \(\sigma_z = |w\sigma_x - (1-w)\sigma_y|\). Wählt man \(w\) so, dass der Betrag 0 wird, ist das Portfolio risikolos.`],
+    [`Das Portfoliorisiko ist bei ρ < 1`, T`Das Risiko ist bei \(\rho = 1\) genau der gewichtete Durchschnitt. Mit kleinerem \(\rho\) wird der Kovarianzterm kleiner, also liegt \(\sigma_z\) darunter (für \(0 < w < 1\)).`],
+    [`w > 1 bei einem Zwei-Aktien-Portfolio`, T`Die Gewichte summieren sich zu 1. Ist \(w > 1\), muss \(1 - w < 0\) sein: Die andere Aktie wird leerverkauft, und mit dem Erlös kauft man mehr von der ersten.`],
+    [`geringste Risiko bei ρ = −1`, T`Aus \(w\sigma_x - (1-w)\sigma_y = 0\) folgt \(w = \frac{\sigma_y}{\sigma_x + \sigma_y}\). Die riskantere Aktie bekommt also das kleinere Gewicht.`],
+    [`Portfoliorendite von der Korrelation`, T`\(\bar z = w\bar x + (1-w)\bar y\) enthält keine Korrelation. Die Korrelation beeinflusst nur das Risiko.`],
+    [`gleichgewichtete Portfolios als Beispiel`, T`Mit \(w = 1 - w = 0{,}5\) werden alle Gewichte gleich und die Formeln kürzer, z. B. \(\sigma_z^2 = 0{,}25(\sigma_x^2 + \sigma_y^2 + 2\sigma_{xy})\). Der Effekt der Korrelation ist so leicht zu sehen.`],
+    [`negative Kovarianz`, T`Bei \(0 < w < 1\) ist \(2w(1-w) > 0\). Mit \(\sigma_{xy} < 0\) wird der Term negativ und verkleinert \(\sigma_z^2\): Die Aktien schwanken gegenläufig und gleichen sich aus.`],
+  ],
+  strukmc: [
+    [`Was ist eine Spot Rate`, T`Die Spot Rate \(r_{0t}\) ist der Zinssatz für eine Anlage von heute bis \(t\) mit nur einer Zahlung am Ende (wie ein Zerobond). Ein für später vereinbarter Zins wäre eine Forward Rate.`],
+    [`Was ist eine Forward Rate`, T`Eine Forward Rate \(r_{t't}\) wird heute festgelegt, gilt aber erst für den späteren Zeitraum von \(t'\) bis \(t\). Sie ergibt sich aus den heutigen Spot Rates.`],
+    [`normale Zinskurve`, T`Steigen die Spot Rates mit der Laufzeit, muss der Zins für die spätere Teilperiode höher sein, damit sich insgesamt die höhere lange Spot Rate ergibt. Die Forward Rates liegen also über den Spot Rates.`],
+    [`Bootstrapping`, T`Man startet mit der 1-jährigen Rate und rechnet aus den Par Rates Laufzeit für Laufzeit die nächste Zero Rate aus – jede neue nutzt die bereits bekannten („sich am eigenen Schopf herausziehen“).`],
+    [`Eine Par Rate ist`, T`Par Rate heißt: Bei diesem Kupon ist der Barwert der Anleihe genau 100, sie notiert „zu pari“. Bei 1 Jahr Laufzeit stimmt sie immer mit der Spot Rate überein, bei längeren Laufzeiten im Allgemeinen nicht (Ausnahme: flache Zinsstruktur).`],
+    [`im Gegensatz zur Zinsstruktur`, T`Die Rendite (YTM) zinst alle Zahlungen mit demselben Satz ab. Die Zinsstruktur verwendet für jede Laufzeit eine eigene Spot Rate.`],
+    [`Bei flacher Zinsstruktur gilt`, T`Flach heißt: Alle Spot Rates sind gleich. Dann ist auch jede Forward Rate gleich diesem Satz, da es keinen Unterschied zwischen kurzen und langen Zinsen gibt.`],
+    [T`\(r_{01} = 4\,\%\), \(r_{12} = 6\,\%\)`, T`\((1 + r_{02})^2 = 1{,}04\cdot 1{,}06 = 1{,}1024 \Rightarrow r_{02} = \sqrt{1{,}1024} - 1 \approx 4{,}995\,\%\) – also etwa der Durchschnitt, nicht die Summe.`],
+    [`Formel gilt für Forward Rates`, T`Anlage bis \(t\) direkt oder erst bis \(t'\) und dann zur Forward Rate weiter – beides muss denselben Zinsfaktor liefern: \((1 + r_{0t})^t = (1 + r_{0t'})^{t'}(1 + r_{t't})^{t - t'}\).`],
+    [`inverse Zinsstruktur`, T`Invers heißt „umgekehrt“: Die Kurve fällt, kurzfristige Zinsen sind höher als langfristige. Normal ist eine steigende Kurve.`],
+    [`Spot Rates statt mit einer Rendite`, T`Eine Zahlung in 1 Jahr und eine in 5 Jahren haben unterschiedliche Marktzinsen. Mit der passenden Spot Rate je Laufzeit wird jede Zahlung genau bewertet.`],
+    [`durch Zerobonds nachbilden`, T`Jeder Kupon und die Tilgung entsprechen einem Zerobond mit derselben Fälligkeit. Gleiche Zahlungsströme müssen gleich viel kosten (sonst gäbe es Arbitrage) – daher lässt sich die Anleihe so bewerten.`],
+    [T`Zerobond kostet \(90\)`, T`\(90\cdot(1 + r_{02})^2 = 100 \Rightarrow 1 + r_{02} = \sqrt{\frac{100}{90}}\), also \(r_{02} = \sqrt{\frac{100}{90}} - 1 \approx 5{,}41\,\%\). Ohne Wurzel wäre es die Gesamtrendite über 2 Jahre.`],
+  ],
+  deskmc: [
+    [`Einheit hat die Varianz`, T`Die Varianz ist der Mittelwert quadrierter Abweichungen – die Einheit wird mitquadriert: % · % = \(\%^2\). Erst die Standardabweichung (Wurzel) hat wieder die Einheit %.`],
+    [`Was bedeutet ρ = 0`, T`\(\rho\) misst nur den <b>linearen</b> Zusammenhang. Bei \(\rho = 0\) kann trotzdem ein nichtlinearer Zusammenhang bestehen (z. B. Punkte auf einer Parabel \(y = x^2\) symmetrisch um 0).`],
+    [`zu allen Werten 10 addiert`, T`Alle Werte und der Mittelwert verschieben sich um 10, die Abweichungen \(x_i - \bar x\) bleiben gleich. Also ändert sich \(\sigma\) nicht.`],
+    [`Welche Werte kann ρ annehmen`, T`Der Korrelationskoeffizient ist normiert: \(-1 \le \rho \le 1\). \(\pm 1\) heißt perfekter linearer Zusammenhang, 0 kein linearer Zusammenhang.`],
+    [`Standardabweichung von Renditen wird auch genannt`, T`In der Finanzwelt heißt die Standardabweichung der Renditen Volatilität – das gängige Maß für das Risiko einer Anlage. Beta misst dagegen die Abhängigkeit vom Markt.`],
+    [`Was misst die Kovarianz`, T`\(\sigma_{xy} = \frac1n\sum (x_i - \bar x)(y_i - \bar y)\): Sie ist positiv, wenn beide Größen meist gleichzeitig über bzw. unter ihrem Mittelwert liegen, und negativ bei Gegenläufigkeit.`],
+    [`Im Skript wird die empirische Varianz`, T`Die empirische Varianz einer Datenreihe ist im Skript \(\frac1n\sum (x_i - \bar x)^2\). Der Faktor \(\frac{1}{n-1}\) gehört zur Stichprobenvarianz – in der Klausur gilt die Skript-Konvention mit \(\frac1n\).`],
+    [`Ein Ausreißer beeinflusst am stärksten`, T`In die Varianz gehen die Abweichungen <b>quadriert</b> ein – eine große Abweichung wirkt dadurch überproportional. Der Median hängt nur vom mittleren Wert der geordneten Reihe ab und ist robust.`],
+    [`Datenreihe und Zufallsvariable`, T`Eine Datenreihe sind konkrete, beobachtete Werte (Vergangenheit). Eine Zufallsvariable beschreibt mögliche Werte mit ihren Wahrscheinlichkeiten – ein Modell für die Zukunft.`],
+    [T`\(\sigma_{xy} > 0\) bedeutet`, T`Positive Kovarianz: Liegt \(x\) über seinem Mittel, liegt meist auch \(y\) darüber – die Größen schwanken gleichgerichtet. Über die Höhe der Mittelwerte sagt sie nichts.`],
+    [T`anschaulicher als \(\sigma_x^2\)`, T`\(\sigma_x\) ist die Wurzel aus der Varianz und hat deshalb dieselbe Einheit wie die Daten (z. B. % statt \(\%^2\)). So lässt sie sich direkt mit den Werten vergleichen.`],
+    [`Was ist der Modalwert`, T`Der Modalwert (Modus) ist der Wert, der am häufigsten vorkommt. Der mittlere Wert der geordneten Reihe ist der Median.`],
+    [T`Reihe \(2;\ 3;\ 3;\ 4;\ 50\)`, T`Mittel: \(\frac{2 + 3 + 3 + 4 + 50}{5} = 12{,}4\) – stark nach oben gezogen. Der Median (3) und der Modalwert (3) bleiben vom Ausreißer unberührt.`],
+  ],
+  quantmc: [
+    [`VaR zum Konfidenzniveau 95 %`, T`Der VaR ist das (negative) 5 %-Quantil der Wertveränderungen, \(\text{VaR}_{95\,\%} = -\Delta V_{0{,}05}\): In 95 % der Fälle ist der Verlust höchstens so groß, nur in höchstens 5 % der Fälle größer. Ein maximal möglicher Verlust ist er nicht.`],
+    [`Der Median ist`, T`Der Median teilt die geordnete Reihe in zwei Hälften: 50 % der Werte liegen darunter – er ist also das 50 %-Quantil.`],
+    [`VaR mit dem Quantil zusammen`, T`Das \(p\)-Quantil \(\Delta V_p\) der Wertveränderungen ist negativ (ein Verlust). Der VaR gibt den Verlust als positive Zahl an, deshalb das Minus: \(\text{VaR}_{1-p} = -\Delta V_p\).`],
+    [`Median von Ausreißern`, T`Der Median ist der mittlere Wert der geordneten Reihe. Wird der größte Wert noch größer, bleibt der mittlere Wert derselbe – der Median ist robust.`],
+    [`höheres Konfidenzniveau führt`, T`Höheres Niveau (z. B. 99 % statt 95 %) heißt: Man schaut weiter ins Verlustende der Verteilung, also auf ein kleineres Quantil. Der Verlust dort ist größer – der VaR steigt.`],
+    [T`\(n = 30\), \(p = 5\,\%\)`, T`\(n\cdot p = 30\cdot 0{,}05 = 1{,}5\) ist nicht ganzzahlig → aufrunden auf 2, also \(x_{(2)}\). Gemittelt wird nur, wenn \(np\) ganzzahlig ist.`],
+    [`Portfoliowerte (nicht Veränderungen)`, T`Bei Portfoliowerten misst man den Verlust gegenüber dem mittleren Wert: \(\text{VaR} = \bar x - x_p\). Bei Wertveränderungen ist der Bezugspunkt 0, dann gilt \(\text{VaR} = -x_p\).`],
+    [`Quantile in der Literatur einheitlich`, T`Für Quantile gibt es mehrere Definitionen. Das Skript nutzt: \(np\) nicht ganzzahlig → aufrunden, \(np\) ganzzahlig → Mittel aus \(x_{(np)}\) und \(x_{(np+1)}\). Diese Konvention gilt in der Klausur.`],
+    [`Ein VaR von 4.236 €`, T`95 %-VaR über 10 Tage: Mit 95 % Wahrscheinlichkeit ist der Verlust in 10 Tagen höchstens 4.236 €. In den übrigen 5 % kann er größer sein – ein Maximum ist das nicht.`],
+    [`Welche Schwäche hat der VaR`, T`Der VaR sagt nur, welcher Verlust mit z. B. 5 % Wahrscheinlichkeit überschritten wird – nicht, wie groß die Verluste dann sind. Extreme Verluste im Rand bleiben unsichtbar.`],
+    [T`\(n = 20\): Welches Quantil ist das Mittel`, T`Gemittelt wird, wenn \(np\) ganzzahlig ist: Mittel aus \(x_{(4)}\) und \(x_{(5)}\) heißt \(np = 4\), also \(p = \frac{4}{20} = 20\,\%\).`],
+    [`in der Praxis oft ermittelt durch`, T`Den VaR bestimmt man historisch, per Simulation oder über eine Verteilungsannahme (meist Normalverteilung: 5 %-Quantil \(\mu - 1{,}645\,\sigma\), bei Wertveränderungen also \(\text{VaR} = -(\mu - 1{,}645\,\sigma)\)). Die anderen Verfahren gehören zur Analysis bzw. Zinsrechnung.`],
+  ],
+  regmc: [
+    [`Durch welchen Punkt geht die Regressionsgerade`, T`Aus \(\alpha = \bar y - \beta\bar x\) folgt \(\bar y = \alpha + \beta\bar x\): Der Schwerpunkt \((\bar x, \bar y)\) liegt immer auf der Geraden.`],
+    [T`\(\beta = 1{,}3\). Der Index fällt`, T`Ohne \(\alpha\) gilt: Veränderung der Aktie \(= \beta\cdot\) Veränderung des Index \(= 1{,}3\cdot(-2\,\%) = -2{,}6\,\%\). Die Aktie reagiert stärker als der Markt.`],
+    [`Anteil der Varianz der Aktie ist systematisch`, T`Der durch den Markt erklärte (systematische) Anteil ist \(\frac{\beta^2\sigma_x^2}{\sigma_y^2} = \rho_{xy}^2\) – das Bestimmtheitsmaß. Der Rest \(1 - \rho^2\) ist unsystematisch.`],
+    [`Welche Methode liefert α und β`, T`\(\alpha\) und \(\beta\) werden so gewählt, dass die Summe der quadrierten Abweichungen der Punkte von der Geraden minimal ist – die Methode der kleinsten Quadrate.`],
+    [`Was minimiert die Methode der kleinsten Quadrate`, T`Minimiert wird \(\sum (y_i - \alpha - \beta x_i)^2\): die quadrierten senkrechten Abstände. Ohne Quadrat würden sich positive und negative Abweichungen aufheben.`],
+    [`Beta = 0 bedeutet`, T`\(\beta = 0\): Die Gerade ist waagerecht, Marktbewegungen übertragen sich linear nicht auf die Aktie. Risikolos ist sie damit nicht – sie kann trotzdem stark schwanken.`],
+    [`Welches Vorzeichen haben β und ρ`, T`\(\beta = \rho\,\frac{\sigma_y}{\sigma_x}\) und Standardabweichungen sind positiv – \(\beta\) hat also immer dasselbe Vorzeichen wie \(\rho\).`],
+    [`Das Beta des Marktes selbst`, T`Regressiert man den Markt auf sich selbst, ist \(y = x\): Steigung 1. Der Markt bewegt sich eins zu eins mit sich.`],
+    [`Was ist α in der Regression`, T`\(\alpha\) ist der Achsenabschnitt: die Rendite, die die Aktie im Mittel hat, wenn die Indexrendite 0 ist – also der Teil, der nicht durch den Index erklärt wird.`],
+    [`β = 0,6 ist eher`, T`\(\beta < 1\): Die Aktie schwankt im Mittel schwächer als der Markt (Index −10 % → Aktie etwa −6 %) – defensiv. \(\beta > 1\) wäre aggressiv.`],
+    [`Modell mit einer Marktrendite`, T`Erklärt man Aktienrenditen durch eine einzige Einflussgröße, die Marktrendite (\(y = \alpha + \beta x\)), heißt das Single-Index-Modell oder Marktmodell.`],
+    [`Kann man aus ρ und den Standardabweichungen`, T`\(\beta = \frac{\sigma_{xy}}{\sigma_x^2}\) und \(\sigma_{xy} = \rho\,\sigma_x\sigma_y\). Eingesetzt: \(\beta = \rho\,\frac{\sigma_y}{\sigma_x}\).`],
+    [T`\(R^2 = 0{,}93\)`, T`Das Bestimmtheitsmaß gibt an, welcher Anteil der Streuung von \(y\) durch die Gerade erklärt wird: 93 %. Über einzelne Punkte oder die Steigung sagt es nichts.`],
+    [T`Wie hängen \(R^2\) und \(\rho_{xy}\)`, T`Bei einer einfachen linearen Regression ist das Bestimmtheitsmaß das Quadrat des Korrelationskoeffizienten: \(R^2 = \rho_{xy}^2\). Deshalb liegt es immer zwischen 0 und 1.`],
+  ],
+  zvmc: [
+    [`Was ist eine Zufallsvariable`, T`Eine Zufallsvariable ordnet jedem Ergebnis eines Zufallsexperiments einen Zahlenwert zu – mit Wahrscheinlichkeiten für die möglichen Werte (z. B. Augenzahl beim Würfeln).`],
+    [`Was gilt immer für V(X)`, T`\(V(X) = E\big((X - E(X))^2\big)\) ist ein Erwartungswert von Quadraten und damit nie negativ. Nach oben gibt es keine Grenze.`],
+    [T`\(V(X + 5) =\)`, T`Eine Konstante verschiebt alle Werte und den Erwartungswert gleich – die Abweichungen bleiben, also \(V(X + 5) = V(X)\).`],
+    [T`\(V(-X) =\)`, T`\(V(aX) = a^2V(X)\), mit \(a = -1\): \((-1)^2V(X) = V(X)\). Das Spiegeln ändert die Streuung nicht.`],
+    [T`Sind \(X\) und \(Y\) unabhängig`, T`Unabhängige Zufallsvariablen sind unkorreliert, also \(\text{Cov}(X,Y) = 0\). (Umgekehrt folgt aus Kovarianz 0 nicht zwingend Unabhängigkeit.)`],
+    [T`\(\text{Cov}(X,X) =\)`, T`\(\text{Cov}(X,X) = E\big((X - E(X))(X - E(X))\big) = E\big((X - E(X))^2\big) = V(X)\).`],
+    [`Summe aller Wahrscheinlichkeiten`, T`Irgendeiner der möglichen Werte tritt sicher ein – die Wahrscheinlichkeiten aller Werte ergeben zusammen 1 (also 100 %).`],
+    [`Der Erwartungswert ist bei vielen Wiederholungen`, T`Nach dem Gesetz der großen Zahlen nähert sich der Durchschnitt vieler Wiederholungen dem Erwartungswert. Er muss selbst kein möglicher Wert sein (Würfel: \(E = 3{,}5\)).`],
+  ],
+  nvmc: [
+    [T`im Intervall \(\mu \pm 2\sigma\)`, T`\(P(\mu - 2\sigma \le X \le \mu + 2\sigma) = 2F_{St}(2) - 1 = 2\cdot 0{,}9772 - 1 = 95{,}44\,\%\). Für \(\pm 1\sigma\) sind es 68,26 %, für \(\pm 3\sigma\) 99,74 %.`],
+    [T`gilt \(P(X = \mu)\)`, T`Bei einer stetigen Verteilung hat jeder einzelne Punkt die Wahrscheinlichkeit 0 – nur Intervalle haben positive Wahrscheinlichkeit. Die 0,5 gilt für \(P(X \le \mu)\).`],
+    [T`\(F_{St}(-1{,}2)\) berechnet man`, T`Die Standardnormalverteilung ist symmetrisch um 0: Die Fläche links von \(-1{,}2\) ist gleich der Fläche rechts von \(1{,}2\), also \(1 - F_{St}(1{,}2)\).`],
+    [`Abweichung von der Normalverteilung beobachtet`, T`Extreme Kursbewegungen kommen in der Realität häufiger vor, als die Normalverteilung vorhersagt – die Ränder sind „dicker“ (fat tails, höhere Wölbung).`],
+    [T`Das \(5\,\%\)-Quantil einer Normalverteilung`, T`Für die Standardnormalverteilung gilt \(F_{St}(-1{,}645) = 5\,\%\). Zurücktransformiert: \(x_{0{,}05} = \mu - 1{,}645\,\sigma\). \(1{,}96\) gehört zum 2,5 %-Quantil, \(2{,}326\) zum 1 %-Quantil.`],
+    [`Wo liegt bei der Normalverteilung der Median`, T`Die Normalverteilung ist symmetrisch um \(\mu\) – links und rechts liegen je 50 %. Median, Erwartungswert und Modus fallen also zusammen.`],
+    [T`\(F_{St}(0) =\)`, T`Wegen der Symmetrie um 0 liegt genau die Hälfte der Fläche links von 0: \(F_{St}(0) = 0{,}5\). \(0{,}3989\) ist der Wert der Dichte bei 0, nicht der Verteilungsfunktion.`],
+    [`innerhalb μ ± σ`, T`\(2F_{St}(1) - 1 = 2\cdot 0{,}8413 - 1 \approx 68{,}26\,\%\): Rund zwei Drittel der Werte liegen höchstens eine Standardabweichung vom Mittelwert entfernt.`],
+    [T`ist \(aX + b\)`, T`Eine lineare Transformation erhält die Normalverteilung: \(aX + b \sim N(a\mu + b,\ a^2\sigma^2)\). Standardnormalverteilt ist sie nur bei passender Wahl von \(a\) und \(b\) (Standardisierung).`],
+  ],
+  zgwsmc: [
+    [`Was besagt der zentrale Grenzwertsatz`, T`Addiert man viele unabhängige Zufallsgrößen, von denen keine dominiert, ist die Summe annähernd normalverteilt – egal, wie die einzelnen verteilt sind (sofern ihre Varianzen endlich sind).`],
+    [T`Müssen die einzelnen \(X_i\) normalverteilt sein`, T`Nein: Die einzelnen Summanden können beliebig verteilt sein (z. B. gleichverteilte Würfelaugen). Die Normalverteilung entsteht erst durch die Summe – das macht den Satz so nützlich.`],
+    [T`gilt \(\sigma_S =\)`, T`Bei Unabhängigkeit addieren sich die Varianzen: \(V(S) = n\sigma^2\). Die Standardabweichung ist die Wurzel daraus: \(\sigma_S = \sqrt n\,\sigma\) – nicht \(n\sigma\).`],
+    [T`Binomialverteilung mit kleinem \(p\): Für eine gute`, T`Bei kleinem \(p\) ist die Binomialverteilung stark schief. Erst bei großem \(n\) wird sie symmetrisch genug; Faustregel z. B. \(np(1-p) > 9\).`],
+    [`Renditen oft als normalverteilt`, T`Eine Rendite entsteht aus vielen kleinen, weitgehend unabhängigen Einflüssen (Nachrichten, Orders, …). Nach dem ZGWS ist ihre Summe näherungsweise normalverteilt.`],
+    [`Standardabweichung des Mittelwerts`, T`\(\bar X = \frac{S}{n}\), also \(\sigma_{\bar X} = \frac{\sqrt n\,\sigma}{n} = \frac{\sigma}{\sqrt n}\). Der Mittelwert schwankt umso weniger, je mehr Beobachtungen man hat.`],
+    [`Augensumme von 10 Würfeln`, T`Ein einzelner Würfel ist gleichverteilt. Schon bei 10 Würfeln ist die Verteilung der Summe (zwischen 10 und 60, Mitte 35) deutlich glockenförmig – ein anschauliches Beispiel für den ZGWS.`],
+    [`nähert sich der Normalverteilung, wenn`, T`Der ZGWS braucht viele unabhängige Summanden, von denen keiner dominiert. Starke Korrelation oder ein dominierender Summand verhindern die Annäherung.`],
+    [`exakt normalverteilt`, T`Sind die Summanden selbst normalverteilt und unabhängig, ist die Summe exakt normalverteilt (für jedes \(n\)). Sonst gilt das nur näherungsweise für großes \(n\).`],
+    [T`Warum braucht die Binomialverteilung bei kleinem p`, T`Bei kleinem \(p\) liegt fast die ganze Wahrscheinlichkeit bei wenigen Erfolgen nahe 0, die Verteilung ist rechtsschief. Die symmetrische Normalverteilung passt erst bei großem \(n\).`],
+    [`Varianz der Summe unabhängiger`, T`Für unabhängige Zufallsvariablen gilt \(V(X + Y) = V(X) + V(Y)\), weil die Kovarianz 0 ist. Die Standardabweichungen addieren sich dagegen nicht.`],
+    [`Welches Beispiel zeigt das Skript`, T`Das Skript zeigt den ZGWS an den Augensummen mehrerer Würfel: Mit jedem weiteren Würfel wird die Verteilung glockenförmiger.`],
+  ],
+};
+function whyOf(id, q) {
+  const L = WHY[id]; if (!L) return '';
+  const e = L.find(([k]) => q.includes(k)); return e ? e[1] : '';
+}
+
 "use strict";
 /* ============ Taschenrechner (offline, über jeder Aufgabe) ============ */
 const CALC = { expr: '', ans: null, hist: '', fresh: false, target: null, open: false };
@@ -7716,7 +7993,7 @@ function showGrading(task, root, res, offset = 0) {
 }
 function solHTML(task, open) {
   if (!task.sol) return '';
-  return `<details class="sol" ${open ? 'open' : ''}><summary>${GEN_BY_ID[task.gid] && GEN_BY_ID[task.gid].az ? 'Erklärung' : 'Lösungsweg anzeigen'}</summary><div class="body">${md(task.sol)}</div></details>`;
+  return `<details class="sol" ${open ? 'open' : ''}><summary>${GEN_BY_ID[task.gid] && GEN_BY_ID[task.gid].az ? 'Erklärung' : GEN_BY_ID[task.gid] && GEN_BY_ID[task.gid].mcq ? 'Warum?' : 'Lösungsweg anzeigen'}</summary><div class="body">${md(task.sol)}</div></details>`;
 }
 
 /* ---------- Übungsmodus ---------- */
