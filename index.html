@@ -5191,9 +5191,16 @@ const SPR_LV_FIX = { f2schluss: 'm', streuwahl: 'm', reggraph: 'm', gewinnaufste
 const SPR = { run: null, res: null, sel: {} };
 /* angefangener Sprint: wird nach jeder Aufgabe gespeichert (ein Sprint je Fach) */
 const sprKey = subj => 'spr-pause-' + subj;
-function sprSave() {
+function sprSave(withDraft) {   /* aktuelle Aufgabe inkl. Zahlen, Eingaben und verstrichener Zeit mitspeichern */
   const r = SPR.run; if (!r) return;
-  try { localStorage.setItem(sprKey(r.subj), JSON.stringify(Object.assign({}, r, { task: null, tgid: r.task ? r.task.gid : null, el: Date.now() - r.start }))); } catch (e) {}
+  const x = { task: null, tgid: r.task ? r.task.gid : null, el: Date.now() - r.start, tEl: 0, draft: null };
+  if (r.task && r.phase === 'ask') {
+    try { x.task = serTask(r.task); } catch (e) {}
+    x.tEl = SPR_HID ? SPR_HID - r.tStart : Date.now() - r.tStart;
+    const box = document.getElementById('sbox');
+    if (withDraft && box) { try { x.draft = readAnswers(r.task, box); } catch (e) {} }
+  }
+  try { localStorage.setItem(sprKey(r.subj), JSON.stringify(Object.assign({}, r, x))); } catch (e) {}
 }
 function sprSaved(subj = SUBJ) {
   try { const r = JSON.parse(localStorage.getItem(sprKey(subj)) || 'null'); if (!r || !r.gids) return null;
@@ -5205,13 +5212,14 @@ function sprResume() {
   if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; }
   r.start = Date.now() - (r.el || 0); r.tStart = Date.now(); r.flash = '';
   r.due = (r.due || []).filter(d => r.gids.includes(d.gid));
-  if (r.phase === 'ask' && r.tgid && GEN_BY_ID[r.tgid]) { r.task = sprShort(newTask(GEN_BY_ID[r.tgid])); r.lv = genLevel(GEN_BY_ID[r.tgid]); }
-  else { r.phase = 'fb'; r.task = null; }
-  SPR.run = r; SPR.res = null; location.hash = '#/sprint/run'; if (location.hash === '#/sprint/run') render();
+  if (r.phase === 'ask' && r.task && GEN_BY_ID[r.task.gid]) { r.task = deserTask(r.task); r.tStart = Date.now() - (r.tEl || 0); }   /* dieselbe Aufgabe, gleiche Zeit */
+  else if (r.phase === 'ask' && r.tgid && GEN_BY_ID[r.tgid]) { r.task = sprShort(newTask(GEN_BY_ID[r.tgid])); r.lv = genLevel(GEN_BY_ID[r.tgid]); r.draft = null; }
+  else { r.phase = 'fb'; r.task = null; r.draft = null; }
+  SPR.run = r; SPR.res = null; if (location.hash === '#/sprint/run') render(); else location.hash = '#/sprint/run';
 }
 function sprPause() {
   if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; }
-  const r = SPR.run; if (!r) return; sprSave();
+  const r = SPR.run; if (!r) return; sprSave(true);
   SPR.res = Object.assign({}, r, { end: Date.now(), el: Date.now() - r.start, paused: true }); SPR.run = null; location.hash = '#/sprint/done';
 }
 function sprPauseCard(r, btns) {   /* Karte „angefangener Sprint“ */
@@ -5388,12 +5396,19 @@ function viewSprintRun() {
   return `<div class="spr">` + header(`⚡ Sprint · Aufgabe ${r.n + 1}`, r.back) + `
   <div class="sbar">${pill('🔥 ' + r.streak, 'SERIE', 'fire')}${pill('✓ ' + r.ok, 'RICHTIG')}${pill('✗ ' + r.bad, 'FALSCH')}${pill('↻ ' + r.due.length, 'KOMMT WIEDER')}</div>
   ${lim ? `<div class="tbar"><i id="stb" style="width:0%"></i></div>` : ''}<div class="tlab"><span id="stl">${lim ? `⏱ 0:00 von ${fmtMS(lim)}` : '⏱ ohne Limit'} ${lvChip(r.lv)}</span><span>${goalTxt}</span></div>
-  <div id="sbox">${taskHTML(r.task, { extraChip: r.task.short ? '<span class="chip">Sprint: nur Endergebnis</span>' : '', actions: `<button class="btn pri grow" id="chk">${ICONS.check} Prüfen</button><button class="btn" id="spause">⏸ Pause</button><button class="btn" id="send">Beenden</button>` })}</div></div>`;
+  <div id="sbox">${taskHTML(r.task, { ans: r.draft || undefined, extraChip: r.task.short ? '<span class="chip">Sprint: nur Endergebnis</span>' : '', actions: `<button class="btn pri grow" id="chk">${ICONS.check} Prüfen</button><button class="btn" id="spause">⏸ Pause</button><button class="btn" id="send">Beenden</button>` })}</div></div>`;
 }
 function mountSprintRun() {
   const r = SPR.run, box = document.getElementById('sbox'); if (!r || !box) return;
   const task = r.task, lim = r.tempo === 'klausur' ? SPR_T[r.lv] : 0;
   wireTask(box, task);
+  if (r.draft) {   /* Eingaben von vor der Pause wiederherstellen */
+    task.fields.forEach((f, i) => { const a = r.draft[i]; if (a == null) return;
+      if (f.type === 'mc') { const b = box.querySelector(`[data-mc="${i}:${a}"]`); b && b.classList.add('sel'); }
+      else if (f.type === 'multi') a.forEach(j => { const b = box.querySelector(`[data-mu="${i}:${j}"]`); b && b.classList.add('sel'); });
+      else if (f.type !== 'order' && f.type !== 'assign') { const el = box.querySelector('#in' + i); if (el) { el.value = a; el.dispatchEvent(new Event('input', { bubbles: true })); } } });
+    r.draft = null;
+  }
   const chk = box.querySelector('#chk'), act = box.querySelector('#tact');
   const flash = (cls, html) => act.insertAdjacentHTML('beforebegin', md(`<div class="sflash ${cls}">${html}</div>`));
   const stop = () => { if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; } };
@@ -5445,7 +5460,7 @@ function mountSprintRun() {
     after(); sprSave();
   };
 }
-if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { const r = SPR.run; if (!r || r.phase !== 'ask') return; if (document.hidden) SPR_HID = Date.now(); else if (SPR_HID) { r.tStart += Date.now() - SPR_HID; SPR_HID = 0; } });
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { const r = SPR.run; if (!r || r.phase !== 'ask') return; if (document.hidden) { SPR_HID = Date.now(); sprSave(true); } else if (SPR_HID) { r.tStart += Date.now() - SPR_HID; SPR_HID = 0; } });
 
 /* ---------------------------------------------------------------- Ergebnis */
 function viewSprintDone() {
