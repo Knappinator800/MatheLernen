@@ -317,6 +317,10 @@ table.tk td{font-size:13.5px}
 .rel.mid{color:#fbbf24;border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.10)}
 .rel.no{color:#94a3b8;border-color:rgba(148,163,184,.4);background:rgba(148,163,184,.10)}
 .relrow{margin-top:2px}ol.qa{margin:10px 0 0;padding-left:22px}ol.qa li{margin:3px 0}
+.fta{width:100%;min-height:130px;box-sizing:border-box;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--txt);font:inherit;font-size:16px;line-height:1.45;padding:12px;resize:vertical}.fta:disabled{opacity:.75}
+.mbox{border-radius:14px;padding:12px 14px;margin-top:12px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--txt)}.mbox h5{margin:0 0 6px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.mbox ul,.mbox ol{margin:4px 0;padding-left:20px}.mbox li{margin:3px 0}
+.rate{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}.rate button{padding:12px 6px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--txt);font:inherit;font-weight:700;cursor:pointer}
+.rate .r1{border-color:rgba(52,211,153,.6);color:#34d399}.rate .r2{border-color:rgba(251,191,36,.6);color:#fbbf24}.rate .r3{border-color:rgba(248,113,113,.6);color:#f87171}
 </style>
 </head>
 <body>
@@ -5489,7 +5493,7 @@ function mountSprintRun() {
   };
   const gg = GEN_BY_ID[task.gid] || {}, hasSol = !!(task.sol && String(task.sol).trim());
   const again = `Die Aufgabe kommt in 3 Aufgaben ${gg.mcq ? 'mit einer anderen Frage' : 'mit neuen Zahlen'} wieder.`;
-  const onlyMC = task.fields.every(f => f.type === 'mc' || f.type === 'multi');
+  const onlyMC = task.fields.every(f => f.type === 'mc' || f.type === 'multi'), isFree = task.fields.some(f => f.type === 'free');
   const timeout = (skip) => {   /* Zeit abgelaufen oder übersprungen: zählt nicht als falsch, Aufgabe kommt wieder */
     if (r.phase !== 'ask') return;
     if (skip) r.skip = (r.skip || 0) + 1; else r.slow++; r.n++; r.ans += skip ? Math.min(Math.round((Date.now() - r.tStart) / 1000), lim || 9999) : lim; r.due.push({ gid: task.gid, at: r.n + 3 });
@@ -5514,9 +5518,10 @@ function mountSprintRun() {
   box.querySelector('#sskip').onclick = () => { stop(); timeout(true); };
   chk.onclick = () => {
     if (r.phase === 'fb') { if (sprDone(r)) return sprFinish(); sprNext(); render(); window.scrollTo(0, 0); return; }
+    if (freeGate(task, box, () => chk.click())) { stop(); return; }
     const res = gradeFields(task.fields, readAnswers(task, box));
     showGrading(task, box, res);
-    const ok = res.every(x => x.st !== 'bad'), s = r.st[task.gid];
+    const ok = resOk(res), s = r.st[task.gid];
     Store.rec(task.gid, ok, task); r.n++; s.n++; r.ans += (Date.now() - r.tStart) / 1000;
     if (ok) {
       r.ok++; s.s++; r.streak++; r.best = Math.max(r.best, r.streak);
@@ -5524,7 +5529,7 @@ function mountSprintRun() {
       box.querySelector('#solbox').innerHTML = md(solHTML(task, false));
     } else {
       r.bad++; s.bad++; s.s = 0; r.streak = 0; r.due.push({ gid: task.gid, at: r.n + 3 });
-      flash('bad', `<b>✗ Noch nicht</b>${hasSol ? (gg.mcq ? 'Lies kurz das „Warum?“' : 'Schau dir den Lösungsweg an') + ' – die Zeit ist angehalten.' : onlyMC ? 'Die richtige Antwort ist grün markiert.' : 'Die richtige Lösung ist markiert.'} ${again}`);
+      flash('bad', `<b>✗ Noch nicht</b>${isFree ? 'Lies die Musterlösung noch einmal in Ruhe.' : hasSol ? (gg.mcq ? 'Lies kurz das „Warum?“' : 'Schau dir den Lösungsweg an') + ' – die Zeit ist angehalten.' : onlyMC ? 'Die richtige Antwort ist grün markiert.' : 'Die richtige Lösung ist markiert.'} ${isFree ? again.replace('mit neuen Zahlen', 'mit einer anderen Frage') : again}`);
       box.querySelector('#solbox').innerHTML = md(solHTML(task, true));
     }
     after(); sprSave();
@@ -7488,6 +7493,30 @@ G3('eb_wf', 'e-klausur', 'Wahr oder falsch?', () => {
 }, { mc: true, nv: EBWF.length });
 GEN_BY_ID.eb_wf.mcq = true; MCBANK.eb_wf = EBWF;
 
+/* ---------------------------------------------------------------- Wissensfragen als Freitext (Probeklausur Aufgabe 1 u. a.) – selbst bewerten */
+const ul = a => '<ul>' + a.map(x => `<li>${x}</li>`).join('') + '</ul>';
+const EBFREI = [
+  ['Nennen Sie die allgemeinen Definitions- und Ansatzkriterien für einen Vermögenswert nach IFRS!', '<b>Definition</b>' + ul(['wirtschaftliche Ressource in der Verfügungsmacht des Unternehmens', 'Ergebnis von Ereignissen der Vergangenheit', 'Potenzial, wirtschaftlichen Nutzen zu erzeugen']) + '<b>Ansatzkriterien</b>' + ul(['künftiger Nutzen ist wahrscheinlich', 'Wert ist verlässlich bestimmbar'])],
+  ['Was versteht man unter der Zahlungsbemessungsfunktion der externen Rechnungslegung? Inwiefern spielt diese eine Rolle für die Rechnungslegung nach HGB und IFRS?', ul(['Aus dem Abschluss (v. a. dem Ergebnis) folgen Zahlungen: Dividenden, Steuern, Bonuszahlungen', '<b>IFRS:</b> „general purpose financial statements“ – keine Zahlungsbemessung, nur Information; auch in Deutschland knüpft keine Zahlung an den IFRS-Konzernabschluss', '<b>HGB:</b> Ausschüttungen bemessen sich am HGB-Einzelabschluss, die Steuern über das Maßgeblichkeitsprinzip'])],
+  ['Das HGB knüpft die Publizitätsvorschriften an eine Reihe von Kriterien. Welche Kriterien spielen für eine Kapitalgesellschaft eine Rolle? (Schwellenwerte müssen nicht genannt werden)', ul(['<b>Rechtsform:</b> bei Haftungsbeschränkung höhere Anforderungen', '<b>Kapitalmarktorientierung:</b> kapitalmarktorientierte Unternehmen legen konsolidierte Abschlüsse nach IFRS offen', '<b>Größe</b> (Bilanzsumme, Umsatz, Mitarbeitende): Kleinst-, kleine, mittelgroße und große Kapitalgesellschaften'])],
+  ['Geben Sie in Form eines Buchungssatzes ein Beispiel für einen Aktivtausch an!', ul(['z. B. Kauf einer Sachanlage gegen Barzahlung: <b>Sachanlagen an Kasse</b>', 'ein Aktivposten nimmt zu, ein anderer ab – die Bilanzsumme bleibt gleich'])],
+  ['Wofür stehen die Abkürzungen IAS, HGB, GoB und FIFO?', ul(['<b>IAS</b> – International Accounting Standard(s)', '<b>HGB</b> – Handelsgesetzbuch', '<b>GoB</b> – Grundsätze ordnungsmäßiger Buchführung', '<b>FIFO</b> – First in, first out'])],
+  ['Was versteht man unter dem Effektivzinssatz einer Anleihe und wie wird er, falls unbekannt, ermittelt?', ul(['interner Zinsfuß: der Zinssatz, bei dem der Barwert der künftigen Zins- und Tilgungszahlungen genau dem Erlös aus der Emission entspricht', 'falls unbekannt: Zinssatz so lange variieren (Näherungsverfahren), bis Barwert = Emissionserlös – in der Klausur wird er vorgegeben'])],
+  ['Eine Anleihe wird über pari ausgegeben. Mit welchem Wert wird sie nach HGB bei Ausgabe erfasst? Erläutern Sie!', ul(['Ansatz mit dem <b>Erfüllungsbetrag</b> (Nennwert) als Verbindlichkeit', 'der Mehrerlös (Agio) wird als <b>passiver RAP</b> abgegrenzt und anteilig über die Laufzeit aufgelöst', 'nach IFRS dagegen Ansatz zum Ausgabebetrag und Fortschreibung nach der Effektivzinsmethode'])],
+  ['Welches Verfahren führt bei steigenden Wiederbeschaffungskosten eher zu einem marktnahen Ausweis der Vorräte in der Bilanz: FIFO oder LIFO? Begründen Sie!', ul(['<b>FIFO</b>', 'bei FIFO bleiben die jüngsten (teureren) Einkäufe im Bestand, die älteren gehen in die Umsatzkosten', 'bei LIFO verbleiben die alten, billigen Bestände in der Bilanz – zudem ist LIFO nach IFRS nicht zulässig'])],
+  ['Ein Unternehmen plant den Börsengang und möchte im laufenden Jahr einen möglichst hohen Gewinn zeigen. Eine neue Maschine kann zeitlich-linear oder arithmetisch-degressiv abgeschrieben werden (gleiche Nutzungsdauer und gleicher Restwert). Welches Verfahren empfehlen Sie? Begründen Sie!', ul(['<b>zeitlich-linear</b>', 'degressive Verfahren schreiben in den ersten Jahren mehr ab', 'linear führt im ersten Jahr zum geringsten Abschreibungsaufwand und damit zum höchsten Gewinn'])],
+  ['Nennen Sie zu den drei Tätigkeitsbereichen der Kapitalflussrechnung jeweils ein Beispiel für einen Cashflow!', ul(['<b>Operative Tätigkeit:</b> z. B. Einkauf von Vorräten, Einzahlungen von Kunden, Lohnzahlungen', '<b>Investitionstätigkeit:</b> z. B. Kauf oder Verkauf von Sachanlagen', '<b>Finanzierungstätigkeit:</b> z. B. Auszahlung einer Dividende, Aufnahme oder Tilgung eines Kredits'])],
+  ['Warum werden Abschreibungen bei der indirekten Ermittlung des operativen Cashflows zum Gewinn hinzugerechnet?', ul(['Abschreibungen sind Aufwand und mindern den Gewinn', 'sie führen aber zu keinem Abfluss von Zahlungsmitteln (die Auszahlung erfolgte beim Kauf, im Investitions-Cashflow)', 'deshalb werden sie zur Überleitung vom Gewinn auf den Cashflow wieder addiert'])],
+  ['Welche drei Kriterien müssen erfüllt sein, um nach IAS 37 eine Rückstellung zu erfassen?', ul(['gegenwärtige (rechtliche oder faktische) <b>Verpflichtung aus einem vergangenen Ereignis</b>', '<b>Abfluss</b> von Ressourcen ist <b>wahrscheinlich</b> („more likely than not“)', 'die Höhe ist <b>verlässlich schätzbar</b>'])],
+  ['Beschreiben Sie das 5-Schritte-Schema zur Erfassung von Umsatzerlösen nach IFRS 15!', '<ol><li>Vertrag mit dem Kunden identifizieren</li><li>eigenständige Leistungsverpflichtungen identifizieren</li><li>Transaktionspreis bestimmen</li><li>Transaktionspreis nach relativen Einzelveräußerungspreisen auf die Leistungsverpflichtungen aufteilen</li><li>Umsatz erfassen, wenn bzw. während die Leistungsverpflichtung erfüllt wird (Zeitpunkt oder Zeitraum)</li></ol>'],
+  ['Bei einer emittierten Anleihe liegt der Kupon über dem Effektivzins. Wie entwickelt sich der Buchwert über die Laufzeit nach der Effektivzinsmethode und warum?', ul(['Ausgabe über pari: Buchwert startet über dem Nennwert', 'Zinsaufwand (Buchwert × Effektivzins) ist kleiner als die Kuponzahlung', 'die Differenz vermindert den Buchwert jedes Jahr, bis er am Laufzeitende dem Nennwert entspricht'])]
+];
+G3('eb_frei', 'e-klausur', 'Wissensfragen als Freitext', () => {
+  const [q, m] = EBFREI[pickFresh('eb_frei', EBFREI.length)];
+  return { q, fields: [{ type: 'free', label: '', model: m }], sol: '' };
+}, { nv: EBFREI.length });
+AKG('eb_frei');
+
 /* ---------------------------------------------------------------- Finanzinstrument: ja oder nein? (Webinar 3) */
 MCQ3('fi_ja', 'e-fiklass', 'Finanzinstrument: ja oder nein?', [
   ['Barmittel in Höhe von 12.000 € (Kasse und Bankguthaben) – ein Finanzinstrument?', 'Ja', ['Nein'], 'Zahlungsmittel sind finanzielle Vermögenswerte; ein Bankguthaben ist ein vertraglicher Anspruch gegenüber der Bank.'],
@@ -7560,14 +7589,14 @@ const EXAM_EB = { subj: 'eb', ref: 17, mins: [[80, '80 min (wie Klausur)'], [60,
   note: 'Nicht enthalten (laut Klausurhinweisen ausgeschlossen): Größenkriterien, latente Steuern, Gewinnverwendung/Bilanzgewinn, EBK/SBK-Buchungen, Effektivzins selbst berechnen, UKV vs. GKV. Die Diskussionsfrage fehlt, weil Freitext nicht automatisch bewertet werden kann.',
   vollTxt: '', tip: 'In der echten Klausur schreibst du den Rechenweg dazu – hier zählt das Ergebnis. Taschenrechner unten rechts.',
   pools: [
-    { title: '1 · Allgemeine Fragen (Wissen)', ids: ['eb_wissen', 'eb_wissen', 'eb_wf', 'eb_wf', 'fi_ja', 'zweckmc', 'ifrsmc', 'ansatzmc', 'abschrmc', 'vorratmc', 'fimc', 'eb_effmc', 'ifrs15mc', 'kfrmc'], n: [2, 3] },
-    { title: '2 · Buchungssätze (USt, ARAP/PRAP)', ids: ['ust_buchung', 'ust_rechnen', 'abgrenz', 'warenverkauf', 'buchung', 'ak_ust', 'vorfalltyp'], n: [1, 3] },
+    { title: '1 · Allgemeine Fragen (Freitext, selbst bewerten)', ids: ['eb_frei'], n: [1, 2] },
+    { title: '2 · Buchungssätze (USt, ARAP/PRAP)', ids: ['ust_buchung', 'ust_rechnen', 'abgrenz', 'warenverkauf', 'buchung', 'ak_ust'], n: [2, 3] },
     { title: '3 · Anleihe & Effektivzinsmethode', ids: ['anleihe_komplett', 'emission', 'efftab', 'effkredit', 'disagio_hgb'], n: [1, 2] },
-    { title: '4 · Sachanlagen: AK, Abschreibung, Neubewertung', ids: ['fk_aktiv', 'ak_berechnen', 'abschr_vier', 'abschr_jahr', 'abschr_kombi', 'abschr_pol', 'neubew_maschine', 'komponenten', 'wertminderung'], n: [1, 2] },
+    { title: '4 · Sachanlagen: AK, Abschreibung, Neubewertung', ids: ['fk_aktiv', 'ak_berechnen', 'abschr_vier', 'abschr_jahr', 'abschr_kombi', 'neubew_maschine', 'komponenten', 'wertminderung'], n: [1, 3] },
     { title: '5 · Umsatzerlöse (IFRS 15)', ids: ['handy_vertrag', 'mehrkomp', 'meilen', 'mengenrabatt', 'fortschritt', 'finanzkomp'], n: [1, 2] },
     { title: '6 · Vorräte: HK, FIFO/LIFO/Durchschnitt', ids: ['verbrauchsfolge', 'verbrauchsfolge', 'hk_auslastung', 'niederstwert', 'hk_hgb_ifrs'], n: [1, 2] },
-    { title: '7 · Kapitalflussrechnung', ids: ['kfr_indirekt', 'kfr_korrektur', 'kfr_bereich'], n: [1, 1] },
-    { title: '8 · „Möglich“: Rückstellungen, ECL, Immaterielle, Kennzahlen', ids: ['rst_barwert', 'rst_erwartung', 'rst_ansatz', 'rst_entsorgung', 'wb_tabelle', 'ecl_stufe', 'fe_aktiv', 'immatja', 'goodwill', 'gw_impairment', 'cgu', 'neubewertung', 'dupont', 'ccc'], n: [1, 2] }
+    { title: '7 · Kapitalflussrechnung', ids: ['kfr_indirekt'], n: [1, 1] },
+    { title: '8 · „Möglich“: Rückstellungen, ECL, Immaterielle, Kennzahlen', ids: ['rst_barwert', 'rst_erwartung', 'rst_entsorgung', 'wb_tabelle', 'fe_aktiv', 'goodwill', 'gw_impairment', 'cgu', 'neubewertung', 'dupont', 'ccc'], n: [1, 2] }
   ] };
 
 /* „Warum?“-Erklärungen zu den Verständnisfragen (MCQ-Banken).
@@ -8281,6 +8310,7 @@ function newTask(gen) {
 /* ---------- Felder rendern ---------- */
 function fieldHTML(f, i, ans) {
   const head = f.group ? `<div class="ghead">${f.group}</div>` : '';
+  if (f.type === 'free') return head + `<div class="field free" data-i="${i}">${f.label ? `<label>${f.label}</label>` : ''}<textarea class="fta" id="in${i}" rows="5" placeholder="Deine Antwort in Stichpunkten …">${esc(ans || '')}</textarea><div class="hint">Schreib so, wie du es in der Klausur tun würdest – danach vergleichst du mit der Musterlösung und bewertest dich selbst.</div><div class="fb"></div></div>`;
   if (f.type === 'mc') return head + `<div class="field" data-i="${i}">${f.label ? `<label>${f.label}</label>` : ''}<div class="mc${f.graphs ? ' graphs' : ''}">${f.opts.map((o, j) => `<button data-mc="${i}:${j}">${o}</button>`).join('')}</div><div class="fb"></div></div>`;
   if (f.type === 'multi') return head + `<div class="field" data-i="${i}">${f.label ? `<label>${f.label}</label>` : ''}<div class="hint" style="margin:0 0 8px">Mehrere Antworten können richtig sein – alle zutreffenden antippen.</div><div class="mc multi">${f.opts.map((o, j) => `<button data-mu="${i}:${j}" class="${Array.isArray(ans) && ans.includes(j) ? 'sel' : ''}"><span class="box"></span><span>${o}</span></button>`).join('')}</div><div class="fb"></div></div>`;
   if (f.type === 'order') {
@@ -8317,6 +8347,7 @@ function readField(f, i, root) {
 function readAnswers(task, root) { return task.fields.map((f, i) => readField(f, i, root)); }
 /* Bewertung: 'ok' | 'near' (Rundungsabweichung) | 'bad' */
 function grade(f, a) {
+  if (f.type === 'free') return f.rate ? { st: f.rate, free: true } : { st: 'pend', free: true };
   if (f.type === 'mc') return { st: a === f.ans ? 'ok' : 'bad' };
   if (f.type === 'multi') { const A = Array.isArray(a) ? a : [], ok = f.opts.every((_, j) => f.ans.includes(j) === A.includes(j)); return { st: ok ? 'ok' : 'bad', msg: ok ? '' : A.length ? `${f.opts.filter((_, j) => f.ans.includes(j) !== A.includes(j)).length} Aussage(n) falsch eingeordnet` : 'nichts angekreuzt' }; }
   if (f.type === 'order') return { st: Array.isArray(a) && a.every((v, k) => v === k) ? 'ok' : 'bad' };
@@ -8336,7 +8367,25 @@ function assignMarks(f, a) {
   return f.slots.map((s, j) => { const L = left[s.grp], k = a[j] == null ? -1 : L.indexOf(a[j]); if (k < 0) return false; L.splice(k, 1); return true; });
 }
 const bookText = (f, vals) => ['S', 'H'].map(g => { const v = f.slots.map((s, j) => s.grp === g ? vals[j] : null).filter(x => x != null); return (g === 'S' ? '' : 'an ') + (v.length ? v.map(esc).join(', ') : '?'); }).join(' ');
+/* „richtig gelöst“: Rundungsabweichung zählt, Freitext „teilweise“ nicht */
+const resOk = rs => rs.every(r => r.st === 'ok' || (r.st === 'near' && !r.free));
+const resPts = rs => rs.reduce((a, r) => a + (r.st === 'ok' ? 1 : r.st === 'near' ? (r.free ? 0.5 : 1) : 0), 0) / rs.length;
+const RATE_TXT = { ok: '✓ selbst bewertet: richtig', near: '◐ selbst bewertet: teilweise', bad: '✗ selbst bewertet: falsch', pend: '… noch nicht bewertet' };
+const modelBox = f => `<div class="mbox"><h5>Musterlösung</h5>${f.model}</div>`;
+const rateBtns = (attr) => `<div class="rate"><button class="r1" ${attr}="ok">✓ richtig</button><button class="r2" ${attr}="near">◐ teilweise</button><button class="r3" ${attr}="bad">✗ falsch</button></div><div class="small muted" style="margin-top:6px">richtig zählt als richtig, teilweise halb (im Fortschritt wie falsch), falsch als falsch.</div>`;
+/* Freitext: vor dem Bewerten Musterlösung zeigen und selbst einstufen lassen; cont() bewertet danach normal */
+function freeGate(task, root, cont) {
+  const i = task.fields.findIndex(f => f.type === 'free' && !f.rate); if (i < 0) return false;
+  const f = task.fields[i], el = root.querySelector(`.field[data-i="${i}"]`); if (!el) return false;
+  el.querySelector('textarea').disabled = true; el.querySelector('.hint') && (el.querySelector('.hint').style.display = 'none');
+  const fb = el.querySelector('.fb'); fb.className = 'fb';
+  fb.innerHTML = md(modelBox(f) + `<div style="margin-top:12px"><b>Wie gut war deine Antwort?</b>${rateBtns('data-rt')}</div>`);
+  fb.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { f.rate = b.dataset.rt; cont(); });
+  const a = root.querySelector('#tact'); if (a) a.style.display = 'none';
+  return true;
+}
 function correctText(f) {
+  if (f.type === 'free') return f.model;
   if (f.type === 'mc') return f.opts[f.ans];
   if (f.type === 'multi') return f.ans.length ? f.ans.map(j => f.opts[j]).join(' · ') : 'keine Aussage ist richtig';
   if (f.type === 'order') return '<ol class="olsol">' + f.items.map(x => `<li>${x}</li>`).join('') + '</ol>';
@@ -8356,7 +8405,7 @@ function answerText(f, a) {
 }
 function lockField(f, el) {
   if (f.type === 'mc' || f.type === 'multi') return;
-  el.querySelectorAll('input,.pm,[data-av],.ocard').forEach(x => { x.disabled = true; x.classList.add('locked'); });
+  el.querySelectorAll('input,textarea,.pm,[data-av],.ocard').forEach(x => { x.disabled = true; x.classList.add('locked'); });
 }
 function showGrading(task, root, res, offset = 0) {
   task.fields.forEach((f, i) => {
@@ -8368,6 +8417,7 @@ function showGrading(task, root, res, offset = 0) {
     if (f.type === 'order') el.querySelectorAll('.ocard').forEach((c, pos) => c.classList.add(+c.dataset.k === pos ? 'right' : 'wrong'));
     if (f.type === 'assign') { const mk = assignMarks(f, [...el.querySelectorAll('.slot')].map(x => x.dataset.val != null ? x.dataset.val : null)); el.querySelectorAll('.slot').forEach((s, j) => { s.classList.remove('active'); s.classList.add(mk[j] ? 'ok' : 'wrong'); }); }
     lockField(f, el);
+    if (f.type === 'free') { fb.className = 'fb ' + r.st; fb.innerHTML = md(`<b>${RATE_TXT[r.st]}</b>` + modelBox(f)); const a = root.querySelector('#tact'); if (a) a.style.display = ''; const h = el.querySelector('.hint'); if (h) h.style.display = 'none'; return; }
     fb.className = 'fb ' + r.st;
     fb.innerHTML = md(r.st === 'ok' ? '✓ richtig' : r.st === 'near' ? '≈ fast – Rundungsabweichung, Lösung: ' + correctText(f)
       : '✗ ' + (r.msg ? r.msg + ' – ' : '') + (f.type === 'mc' ? 'siehe markierte Antwort' : f.type === 'multi' ? 'grün = richtige Aussagen' : f.type === 'order' ? 'richtige Reihenfolge:' + correctText(f) : 'Lösung: ' + correctText(f)));
@@ -8420,9 +8470,10 @@ function normalRender(box) {
   box.querySelector('#skip').onclick = nextPractice;
   box.querySelector('#chk').onclick = () => {
     if (cur.done) return nextPractice();
+    if (freeGate(cur, box, () => box.querySelector('#chk').click())) return;
     const res = gradeFields(cur.fields, readAnswers(cur, box));
     showGrading(cur, box, res);
-    const ok = res.every(r => r.st !== 'bad'); Store.rec(cur.gid, ok, cur);
+    const ok = resOk(res); Store.rec(cur.gid, ok, cur);
     box.querySelector('#solbox').innerHTML = solHTML(cur, !ok || GEN_BY_ID[cur.gid].az);
     cur.done = true;
     box.querySelector('#chk').innerHTML = 'Nächste Aufgabe ' + ICONS.next;
@@ -8653,30 +8704,45 @@ function finishTest() {
   let pts = 0;
   TestState.items.forEach(it => {
     it.res = gradeFields(it.task.fields, it.task.fields.map((f, i) => it.ans ? it.ans[i] : null));
-    const ok = it.res.every(r => r.st !== 'bad'); Store.rec(it.task.gid, ok, it.task);
-    pts += it.res.filter(r => r.st !== 'bad').length / it.res.length;
+    if (!it.res.some(r => r.st === 'pend')) Store.rec(it.task.gid, resOk(it.res), it.task);   /* Freitext: erst nach Selbstbewertung */
+    pts += resPts(it.res);
   });
-  const score = pts / TestState.items.length;
+  const score = pts / TestState.items.length; TestState.date = Date.now();
   if (TTIMER) { clearInterval(TTIMER); TTIMER = null; }
-  Store.d.tests.push({ subj: TestState.subj || SUBJ, date: Date.now(), score, n: TestState.items.length, mins: Math.round(Math.min(elapsedMs(), TestState.limit || Infinity) / 60000), limit: TestState.limit ? Math.round(TestState.limit / 60000) : 0, exam: !!TestState.exam }); delete Store.d.activeTest; Store.d.tests = Store.d.tests.slice(-30); Store.save();
+  Store.d.tests.push({ subj: TestState.subj || SUBJ, date: TestState.date, score, n: TestState.items.length, mins: Math.round(Math.min(elapsedMs(), TestState.limit || Infinity) / 60000), limit: TestState.limit ? Math.round(TestState.limit / 60000) : 0, exam: !!TestState.exam }); delete Store.d.activeTest; Store.d.tests = Store.d.tests.slice(-30); Store.save();
   TestState.score = score; location.hash = '#/test/result';
+}
+function rateTestItem(k, i, rate) {   /* Freitext in der Auswertung selbst bewerten */
+  const it = TestState.items[k]; if (!it) return;
+  it.task.fields[i].rate = rate; it.res = gradeFields(it.task.fields, it.task.fields.map((f, j) => it.ans ? it.ans[j] : null));
+  if (!it.res.some(r => r.st === 'pend')) Store.rec(it.task.gid, resOk(it.res), it.task);
+  TestState.score = TestState.items.reduce((a, x) => a + resPts(x.res), 0) / TestState.items.length;
+  const e = Store.d.tests.find(x => x.date === TestState.date); if (e) e.score = TestState.score; Store.save(); render();
+}
+function freeRateHTML(its) {
+  const open = []; its.forEach((it, k) => it.task.fields.forEach((f, i) => { if (f.type === 'free' && it.res[i].st === 'pend') open.push([k, i]); }));
+  if (!open.length) return '';
+  const [k, i] = open[0], it = its[k], f = it.task.fields[i], a = it.ans ? it.ans[i] : '';
+  return `<div class="glass sect"><h4>Freitext selbst bewerten (${its.reduce((n, x) => n + x.task.fields.filter(ff => ff.type === 'free').length, 0) - open.length + 1} von ${its.reduce((n, x) => n + x.task.fields.filter(ff => ff.type === 'free').length, 0)})</h4>
+    <p style="margin:6px 0 4px"><b>${it.task.sec ? esc(it.task.sec) + ':' : (k + 1) + '.'}</b> ${it.task.q}</p><div class="mbox"><h5>Deine Antwort</h5>${a ? esc(a).replace(/\n/g, '<br>') : '<span class="muted">– keine Antwort –</span>'}</div>${modelBox(f)}${rateBtns(`data-frate="${k}:${i}" data-v`)}</div>`;
 }
 function viewTestResult() {
   if (!TestState.items.length || !TestState.items[0].res) return viewTestSetup({});
-  const its = TestState.items;
+  const its = TestState.items, pend = its.filter(it => it.res.some(r => r.st === 'pend')).length;
   const byTopic = {};
-  its.forEach(it => { const tid = GEN_BY_ID[it.task.gid].topic; const b = byTopic[tid] = byTopic[tid] || { n: 0, p: 0 }; b.n++; b.p += it.res.filter(r => r.st !== 'bad').length / it.res.length; });
+  its.forEach(it => { const tid = GEN_BY_ID[it.task.gid].topic; const b = byTopic[tid] = byTopic[tid] || { n: 0, p: 0 }; b.n++; b.p += resPts(it.res); });
   const weak = Object.entries(byTopic).filter(([, b]) => b.p / b.n < 0.6).map(([t]) => topicOf(t));
   return `<div class="kt">` + header('Auswertung', subjHome()) + `
-  <div class="glass sect" style="text-align:center"><div class="score">${Math.round(TestState.score * 100)} %</div>
-  <div class="muted">${its.filter(it => it.res.every(r => r.st !== 'bad')).length} von ${its.length} Aufgaben vollständig richtig · ${Store.d.tests.slice(-1)[0].mins}${Store.d.tests.slice(-1)[0].limit ? ' von ' + Store.d.tests.slice(-1)[0].limit : ''} min</div>${TestState.timeUp ? '<div class="ttimer warn" style="display:inline-block;margin-top:10px">⏱ Zeit abgelaufen – automatisch abgegeben</div>' : ''}</div>
+  ${freeRateHTML(its)}
+  <div class="glass sect" style="text-align:center"><div class="score">${Math.round(TestState.score * 100)} %${pend ? ' <span class="small muted">vorläufig</span>' : ''}</div>${pend ? `<div class="small muted">${pend} Freitext-Antwort${pend > 1 ? 'en sind' : ' ist'} noch nicht bewertet.</div>` : ''}
+  <div class="muted">${its.filter(it => resOk(it.res)).length} von ${its.length} Aufgaben vollständig richtig · ${Store.d.tests.slice(-1)[0].mins}${Store.d.tests.slice(-1)[0].limit ? ' von ' + Store.d.tests.slice(-1)[0].limit : ''} min</div>${TestState.timeUp ? '<div class="ttimer warn" style="display:inline-block;margin-top:10px">⏱ Zeit abgelaufen – automatisch abgegeben</div>' : ''}</div>
   ${weak.length ? `<div class="glass sect"><h4>Wiederholen</h4><div class="chips">${weak.map(t => `<button class="tog on ${chapterOf(t.ch).cls}" data-go="#/t/${t.id}">${t.nr} ${esc(t.title)}</button>`).join('')}</div></div>` : ''}
   <div class="list" style="margin-top:14px">${its.map((it, k) => {
-    const st = it.res.every(r => r.st === 'ok') ? 'ok' : it.res.some(r => r.st === 'bad') ? 'bad' : 'near';
+    const st = it.res.every(r => r.st === 'ok') ? 'ok' : it.res.some(r => r.st === 'bad' || r.st === 'pend') ? 'bad' : 'near';
     const g = GEN_BY_ID[it.task.gid];
     return `<div class="glass res ${chapterOf(topicOf(g.topic).ch).cls}"><details><summary class="head" style="list-style:none"><span class="dot ${st}"></span><span class="sp"><b>${k + 1}. ${esc(g.title)}</b><br><span class="small muted">${topicOf(g.topic).nr} ${esc(topicOf(g.topic).title)}</span></span>${ICONS.next.replace('<svg', '<svg style="width:18px;color:var(--muted)"')}</summary>
       <div style="margin-top:10px" class="q">${it.task.q}</div>
-      <div style="margin-top:8px">${it.task.fields.map((f, i) => `<div class="small" style="margin:4px 0"><span class="fb ${it.res[i].st}">${it.res[i].st === 'ok' ? '✓' : it.res[i].st === 'near' ? '≈' : '✗'}</span> ${f.group ? '<div class="ghead" style="margin-top:8px">' + f.group + '</div>' : ''}${f.label || 'Antwort'} deine Eingabe: <b>${answerText(f, it.ans ? it.ans[i] : null)}</b> · richtig: ${correctText(f)}</div>`).join('')}</div>
+      <div style="margin-top:8px">${it.task.fields.map((f, i) => `<div class="small" style="margin:4px 0"><span class="fb ${it.res[i].st}">${it.res[i].st === 'ok' ? '✓' : it.res[i].st === 'near' ? (it.res[i].free ? '◐' : '≈') : it.res[i].st === 'pend' ? '…' : '✗'}</span> ${f.group ? '<div class="ghead" style="margin-top:8px">' + f.group + '</div>' : ''}${f.label || 'Antwort'} deine Eingabe: <b>${answerText(f, it.ans ? it.ans[i] : null)}</b> · richtig: ${correctText(f)}</div>`).join('')}</div>
       ${solHTML(it.task, false)}</details></div>`;
   }).join('')}</div>
   ${(n => n.length ? `<div class="actions"><button class="btn pri grow spr-btn" data-tsprint="${n.join(',')}">⚡ Fehler-Sprint · ${n.length} Typ${n.length > 1 ? 'en' : ''}</button></div>` : '')([...new Set(its.filter(it => it.res.some(r => r.st === 'bad')).map(it => it.task.gid))].filter(id => !GEN_BY_ID[id].az).sort((a, b) => genProg(a) - genProg(b)).slice(0, 5))}
@@ -8845,6 +8911,7 @@ document.addEventListener('click', e => {
   const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); const h = go.dataset.go; if (location.hash === h || (h === '#/' && !location.hash)) render(); else location.hash = h; window.scrollTo(0, 0); return; }
   const mo = e.target.closest('[data-modal]'); if (mo) openModal(mo.dataset.modal);
   const fr = e.target.closest('[data-fsref]'); if (fr) { e.preventDefault(); openFsSection(fr.dataset.fsref); }
+  const frt = e.target.closest('[data-frate]'); if (frt) { e.preventDefault(); const [k, i] = frt.dataset.frate.split(':').map(Number); rateTestItem(k, i, frt.dataset.v); return; }
   const ts = e.target.closest('[data-tsprint]'); if (ts) { e.preventDefault(); SUBJ = TestState.subj || SUBJ; sprintStart(ts.dataset.tsprint.split(','), { label: 'Fehler-Sprint' }); return; }
 });
 window.addEventListener('hashchange', render);
