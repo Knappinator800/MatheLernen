@@ -292,6 +292,8 @@ table.tk td{font-size:13.5px}
 
 .spr #tact{flex-wrap:nowrap;gap:8px}.spr #tact .btn{padding-left:14px;padding-right:14px;white-space:nowrap}
 .spause{margin:14px 0 16px;border:1px solid rgba(251,146,60,.45)}.spause h4{margin:0 0 4px}.spause .dots i.on{background:#34d399}
+
+.stp{display:flex;gap:10px;margin:12px 0}.stp .n{flex:none;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center;font-weight:700;font-size:13px}
 </style>
 </head>
 <body>
@@ -7717,7 +7719,7 @@ function examChip(id) {
 
 function viewUni() {
   const a = Store.d.activeTest && Store.d.activeTest.items ? Store.d.activeTest : null;
-  return header('Uni-Lernapp', null) + `
+  return header('Uni-Lernapp', null, `<button class="ibtn" data-settings aria-label="Einstellungen">${GEAR_SVG}</button>`) + `
   <div class="hero"><p>BWL · Frankfurt School</p></div>
   ${a ? `<div class="glass kcard kt" style="margin-bottom:14px;border-color:var(--acc)" data-go="#/test/run">
     <div class="row"><div class="ico">${ICONS.test}</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">${(a.subj || 'mathe') === 'eb' ? 'EB' : 'Mathe'}-Test fortsetzen</h3>
@@ -7745,6 +7747,79 @@ function openExamModal(id) {
     if (e.target === m || e.target.closest('[data-close]')) return close();
     if (e.target.closest('[data-save]')) { const v = m.querySelector('#examdate').value; if (v) Uni.d.exams[id] = v; else delete Uni.d.exams[id]; Uni.save(); close(); render(); }
     if (e.target.closest('[data-del]')) { delete Uni.d.exams[id]; Uni.save(); close(); render(); }
+  };
+  showModal(m);
+}
+
+/* ============ Einstellungen: Fortschritt übertragen (Datei sichern / laden) ============ */
+const GEAR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+const SYNC_KEYS = () => [Store.k, UNI_KEY, 'spr-pause-mathe', 'spr-pause-eb'];
+function syncStats(data) {   /* gelöste Aufgaben + Tests aus einem Speicherstand */
+  try { const d = JSON.parse(data[Store.k] || '{}'); const g = d.g || {};
+    return { n: Object.values(g).reduce((a, x) => a + (x.n || 0), 0), t: (d.tests || []).length }; } catch (e) { return { n: 0, t: 0 }; }
+}
+const statTxt = st => `${st.n.toLocaleString('de-DE')} Aufgabe${st.n === 1 ? '' : 'n'} gelöst · ${st.t} Test${st.t === 1 ? '' : 's'}`;
+function syncLocal() { const o = {}; SYNC_KEYS().forEach(k => { const v = localStorage.getItem(k); if (v != null) o[k] = v; }); return o; }
+async function syncExport() {
+  const t = new Date(), iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const blob = new Blob([JSON.stringify({ app: 'uni-lernapp', v: 1, saved: t.toISOString(), data: syncLocal() })], { type: 'application/json' });
+  const name = `Lernapp-Fortschritt-${iso}.json`;
+  try {
+    const file = new File([blob], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Lernapp-Fortschritt' }); return 'shared'; }
+  } catch (e) { if (e && e.name === 'AbortError') return 'abort'; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); return 'download';
+}
+function syncApply(data) {
+  SYNC_KEYS().forEach(k => { try { if (data[k] != null) localStorage.setItem(k, data[k]); else localStorage.removeItem(k); } catch (e) {} });
+  if (typeof SPR !== 'undefined') { SPR.run = null; SPR.res = null; }
+  if (typeof TestState !== 'undefined') { TestState.items = []; }
+  Store.load(); Uni.load();
+}
+function openSettings() {
+  const m = document.createElement('div'); m.className = 'modal';
+  const fmtD = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('de-DE') + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr'; };
+  const base = () => `<div class="row"><h3 class="sp" style="margin:0">Einstellungen</h3><button class="ibtn" data-close>✕</button></div>
+    <h4 style="margin:14px 0 2px">Fortschritt übertragen</h4>
+    <p class="muted small" style="margin:0 0 4px">Dein Fortschritt ist nur auf diesem Gerät gespeichert. So nimmst du ihn auf ein anderes Gerät mit:</p>
+    <div class="stp"><span class="n">1</span><div class="sp"><b>Auf dem alten Gerät:</b> sichern – die Datei schickst du dir z. B. per WhatsApp oder Mail.<button class="btn pri" data-exp style="width:100%;margin-top:8px">⬆ Fortschritt sichern</button></div></div>
+    <div class="stp"><span class="n">2</span><div class="sp"><b>Auf dem neuen Gerät:</b> die App öffnen und die Datei laden.<button class="btn" data-imp style="width:100%;margin-top:8px">⬇ Fortschritt laden</button></div></div>
+    <input type="file" id="syncfile" accept=".json,application/json" style="display:none">
+    <div id="syncmsg"></div>
+    <p class="muted small" style="margin:10px 0 0">Stand auf diesem Gerät: ${statTxt(syncStats(syncLocal()))}<br>Laden ersetzt den Stand auf dem Gerät, auf dem du lädst – Mathe, EB, Tests, pausierter Sprint und Klausurdaten.</p>`;
+  m.innerHTML = `<div class="panel glass">${base()}</div>`;
+  const panel = m.querySelector('.panel'), msg = t => { m.querySelector('#syncmsg').innerHTML = t; };
+  let pending = null;
+  const wire = () => {
+    m.querySelector('#syncfile').onchange = e => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        let o = null; try { o = JSON.parse(rd.result); } catch (err) {}
+        if (!o || o.app !== 'uni-lernapp' || !o.data || !o.data[Store.k]) { msg('<p class="small" style="color:var(--bad);margin:8px 0 0">✗ Das ist keine Fortschritts-Datei der Lernapp.</p>'); e.target.value = ''; return; }
+        pending = o.data;
+        panel.innerHTML = `<div class="row"><h3 class="sp" style="margin:0">Fortschritt laden?</h3><button class="ibtn" data-close>✕</button></div>
+          <p style="margin:12px 0 6px"><b>Datei:</b> gesichert am ${esc(fmtD(o.saved))}<br>${statTxt(syncStats(o.data))}</p>
+          <p class="muted small" style="margin:0 0 14px">Ersetzt den Stand auf diesem Gerät (${statTxt(syncStats(syncLocal()))}).</p>
+          <div class="actions"><button class="btn" data-back>Abbrechen</button><button class="btn pri grow" data-ok>Laden &amp; ersetzen</button></div>`;
+      };
+      rd.readAsText(f);
+    };
+  };
+  wire();
+  const close = () => closeModal(m);
+  m.onclick = async e => {
+    if (e.target === m || e.target.closest('[data-close]')) return close();
+    if (e.target.closest('[data-exp]')) { const r = await syncExport(); if (r === 'download') msg('<p class="small" style="color:var(--ok);margin:8px 0 0">✓ Datei gespeichert (Ordner „Downloads“).</p>'); else if (r === 'shared') msg('<p class="small" style="color:var(--ok);margin:8px 0 0">✓ Datei geteilt.</p>'); return; }
+    if (e.target.closest('[data-imp]')) { m.querySelector('#syncfile').click(); return; }
+    if (e.target.closest('[data-back]')) { pending = null; panel.innerHTML = base(); wire(); return; }
+    if (e.target.closest('[data-ok]') && pending) {
+      syncApply(pending); pending = null;
+      panel.innerHTML = `<div class="row"><h3 class="sp" style="margin:0">✓ Fortschritt geladen</h3><button class="ibtn" data-close>✕</button></div>
+        <p style="margin:12px 0 14px">${statTxt(syncStats(syncLocal()))} – du kannst direkt weiterlernen.</p><div class="actions"><button class="btn pri grow" data-close>Fertig</button></div>`;
+      render(); return;
+    }
   };
   showModal(m);
 }
@@ -8458,6 +8533,7 @@ function render() {
 }
 document.addEventListener('click', e => {
   const ex = e.target.closest('[data-exam]'); if (ex) { e.preventDefault(); e.stopPropagation(); openExamModal(ex.dataset.exam); return; }
+  const st = e.target.closest('[data-settings]'); if (st) { e.preventDefault(); openSettings(); return; }
   const dc = e.target.closest('[data-discard]'); if (dc) { e.preventDefault(); e.stopPropagation(); discardTest(); render(); return; }
   const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); const h = go.dataset.go; if (location.hash === h || (h === '#/' && !location.hash)) render(); else location.hash = h; window.scrollTo(0, 0); return; }
   const mo = e.target.closest('[data-modal]'); if (mo) openModal(mo.dataset.modal);
