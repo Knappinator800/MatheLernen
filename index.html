@@ -295,6 +295,22 @@ table.tk td{font-size:13.5px}
 
 .stp{display:flex;gap:10px;margin:12px 0}.stp .n{flex:none;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center;font-weight:700;font-size:13px}
 .cmp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:13px;margin:10px 0}.cmp div{padding:8px;border-radius:10px;background:rgba(255,255,255,.06);text-align:center}.cmp b{display:block;font-size:16px}
+/* Laptop / Tablet quer: breiter und Aufgabentext größer – Handy bleibt unverändert */
+@media (min-width:1000px) and (orientation:landscape){
+  html{zoom:1.1}
+  #app{max-width:1180px}
+  .q{font-size:19px;line-height:1.5}
+  .field label{font-size:16px}
+  .inrow input{font-size:19px}
+  .mc button{font-size:17px}
+  .hint{font-size:13.5px}
+  .preview{font-size:26px;color:var(--txt);overflow:visible;margin-top:8px;min-height:32px}
+  .preview math{overflow:visible}
+  details.sol .body{font-size:17px;line-height:1.55}
+  .sflash{font-size:15.5px}
+  .sheet{font-size:17px}
+}
+@media (min-width:1400px) and (orientation:landscape){ html{zoom:1.2} #app{max-width:1240px} }
 </style>
 </head>
 <body>
