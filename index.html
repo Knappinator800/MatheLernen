@@ -290,7 +290,8 @@ table.tk td{font-size:13.5px}
 .seg .spr-b{color:#fdba74}
 .spr-btn{--acc:#fb923c;--accb:#f472b6}
 
-.spr #tact{flex-wrap:nowrap;gap:8px}.spr #tact .btn{padding-left:14px;padding-right:14px;white-space:nowrap}
+.spr #tact{flex-wrap:nowrap;gap:6px}.spr #tact .btn{padding-left:10px;padding-right:10px;white-space:nowrap;min-width:0}.spr #tact #sskip{padding-left:9px;padding-right:9px;flex:none}
+@media(max-width:420px){.spr #tact #chk svg{display:none}}
 .spause{margin:14px 0 16px;border:1px solid rgba(251,146,60,.45)}.spause h4{margin:0 0 4px}.spause .dots i.on{background:#34d399}
 
 .stp{display:flex;gap:10px;margin:12px 0}.stp .n{flex:none;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center;font-weight:700;font-size:13px}
@@ -5263,6 +5264,7 @@ function sprResume() {
   else { r.phase = 'fb'; r.task = null; r.draft = null; }
   SPR.run = r; SPR.res = null; if (location.hash === '#/sprint/run') render(); else location.hash = '#/sprint/run';
 }
+const SKIP_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><polygon points="5 4 15 12 5 20 5 4" fill="currentColor"/><line x1="19" y1="5" x2="19" y2="19"/></svg>';
 function sprPause() {
   if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; }
   const r = SPR.run; if (!r) return; sprSave(true);
@@ -5442,7 +5444,7 @@ function viewSprintRun() {
   return `<div class="spr">` + header(`⚡ Sprint · Aufgabe ${r.n + 1}`, r.back) + `
   <div class="sbar">${pill('🔥 ' + r.streak, 'SERIE', 'fire')}${pill('✓ ' + r.ok, 'RICHTIG')}${pill('✗ ' + r.bad, 'FALSCH')}${pill('↻ ' + r.due.length, 'KOMMT WIEDER')}</div>
   ${lim ? `<div class="tbar"><i id="stb" style="width:0%"></i></div>` : ''}<div class="tlab"><span id="stl">${lim ? `⏱ 0:00 von ${fmtMS(lim)}` : '⏱ ohne Limit'} ${lvChip(r.lv)}</span><span>${goalTxt}</span></div>
-  <div id="sbox">${taskHTML(r.task, { ans: r.draft || undefined, extraChip: r.task.short ? '<span class="chip">Sprint: nur Endergebnis</span>' : '', actions: `<button class="btn pri grow" id="chk">${ICONS.check} Prüfen</button><button class="btn" id="spause">⏸ Pause</button><button class="btn" id="send">Beenden</button>` })}</div></div>`;
+  <div id="sbox">${taskHTML(r.task, { ans: r.draft || undefined, extraChip: r.task.short ? '<span class="chip">Sprint: nur Endergebnis</span>' : '', actions: `<button class="btn pri grow" id="chk">${ICONS.check} Prüfen</button><button class="btn" id="spause">⏸ Pause</button><button class="btn" id="sskip" title="Überspringen – zählt nicht als falsch" aria-label="Überspringen">${SKIP_SVG}</button><button class="btn" id="send">Beenden</button>` })}</div></div>`;
 }
 function mountSprintRun() {
   const r = SPR.run, box = document.getElementById('sbox'); if (!r || !box) return;
@@ -5460,7 +5462,7 @@ function mountSprintRun() {
   const stop = () => { if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; } };
   const after = () => {   /* Phase Rückmeldung: Weiter / Ende */
     r.phase = 'fb'; stop();
-    box.querySelector('#send').style.display = 'none';
+    box.querySelector('#send').style.display = 'none'; box.querySelector('#sskip').style.display = 'none';
     chk.innerHTML = (sprDone(r) ? 'Auswertung ' : 'Weiter ') + ICONS.next;
     $app.querySelectorAll('.sbar .pill')[0].innerHTML = '🔥 ' + r.streak + '<small>SERIE</small>';
     $app.querySelectorAll('.sbar .pill')[1].innerHTML = '✓ ' + r.ok + '<small>RICHTIG</small>';
@@ -5470,11 +5472,11 @@ function mountSprintRun() {
   const gg = GEN_BY_ID[task.gid] || {}, hasSol = !!(task.sol && String(task.sol).trim());
   const again = `Die Aufgabe kommt in 3 Aufgaben ${gg.mcq ? 'mit einer anderen Frage' : 'mit neuen Zahlen'} wieder.`;
   const onlyMC = task.fields.every(f => f.type === 'mc' || f.type === 'multi');
-  const timeout = () => {
+  const timeout = (skip) => {   /* Zeit abgelaufen oder übersprungen: zählt nicht als falsch, Aufgabe kommt wieder */
     if (r.phase !== 'ask') return;
-    r.slow++; r.n++; r.ans += lim; r.due.push({ gid: task.gid, at: r.n + 3 });
+    if (skip) r.skip = (r.skip || 0) + 1; else r.slow++; r.n++; r.ans += skip ? Math.min(Math.round((Date.now() - r.tStart) / 1000), lim || 9999) : lim; r.due.push({ gid: task.gid, at: r.n + 3 });
     box.querySelectorAll('input,textarea,button[data-mc],button[data-mu]').forEach(el => el.disabled = true);
-    flash('slow', `<b>⏱ Zeit abgelaufen</b>Das zählt nicht als falsch. ${hasSol ? (gg.mcq ? 'Lies kurz das „Warum?“. ' : 'Lies den Lösungsweg. ') : ''}${again}<div class="small" style="margin-top:6px">${task.fields.map(f => `${f.label || ''} <b>${correctText(f)}</b>`).join('<br>')}</div>`);
+    flash('slow', `<b>${skip ? '⏭ Übersprungen' : '⏱ Zeit abgelaufen'}</b>Das zählt nicht als falsch. ${hasSol ? (gg.mcq ? 'Lies kurz das „Warum?“. ' : 'Lies den Lösungsweg. ') : ''}${again}<div class="small" style="margin-top:6px">${task.fields.map(f => `${f.label || ''} <b>${correctText(f)}</b>`).join('<br>')}</div>`);
     box.querySelector('#solbox').innerHTML = md(solHTML(task, true));
     after(); sprSave();
   };
@@ -5491,6 +5493,7 @@ function mountSprintRun() {
   }
   box.querySelector('#send').onclick = sprFinish;
   box.querySelector('#spause').onclick = sprPause;
+  box.querySelector('#sskip').onclick = () => { stop(); timeout(true); };
   chk.onclick = () => {
     if (r.phase === 'fb') { if (sprDone(r)) return sprFinish(); sprNext(); render(); window.scrollTo(0, 0); return; }
     const res = gradeFields(task.fields, readAnswers(task, box));
@@ -5519,7 +5522,7 @@ function viewSprintDone() {
   return `<div class="spr">` + header(r.paused ? 'Sprint pausiert' : 'Sprint-Ergebnis', subjHome()) + (r.paused ? sprPauseCard(r, `<button class="btn pri grow" id="sresume">▶ Weitermachen</button>`) : '') + `
   <div class="glass sect" style="text-align:center"><div class="score">${r.n} Aufgabe${r.n === 1 ? '' : 'n'}</div><div class="muted">in ${fmtMS(dur)} min · ${all ? (r.goal === 'wdh' ? `alle ${r.gids.length} Typen wiederholt ✓` : 'alle Typen 3× richtig ✓') : r.goal === 'zeit' ? r.label : `${r.gids.length - sprOpen(r).length} von ${r.gids.length} Typen ${r.goal === 'wdh' ? 'wiederholt' : 'sitzen'}`}</div>
   <div class="big3"><div>${tried ? Math.round(r.ok / tried * 100) : 0} %<small>Trefferquote</small></div><div>${r.n ? fmtMS(r.ans / r.n) : '–'}<small>Ø pro Aufgabe</small></div><div>🔥 ${r.best}<small>beste Serie</small></div></div>
-  ${r.slow ? `<div class="small muted" style="margin-top:10px">${r.slow}× Zeit abgelaufen</div>` : ''}</div>
+  ${r.slow || r.skip ? `<div class="small muted" style="margin-top:10px">${[r.slow ? r.slow + '× Zeit abgelaufen' : '', r.skip ? r.skip + '× übersprungen' : ''].filter(Boolean).join(' · ')}</div>` : ''}</div>
   <div class="glass sect" style="margin-top:14px"><h4>Dein Fortschritt</h4>
   ${r.tids.map(t => { const a = r.before[t], b = topicProgress(t); return `<div class="pb"><div class="h"><span>${topicOf(t).nr} ${topicOf(t).title}</span><b>${Math.round(a * 100)} % → ${Math.round(b * 100)} %</b></div><div class="bar"><i class="new" style="width:${b * 100}%"></i><i class="old" style="width:${Math.min(a, b) * 100}%"></i></div></div>`; }).join('')}
   ${r.gids.map(id => `<div class="ck nob"><span>${esc(GEN_BY_ID[id].title)}${r.st[id].bad ? ` <span class="small muted">· ${r.st[id].bad} Fehler</span>` : ''}</span><span class="n">${dots(id)}</span></div>`).join('')}
