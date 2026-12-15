@@ -294,6 +294,7 @@ table.tk td{font-size:13.5px}
 .spause{margin:14px 0 16px;border:1px solid rgba(251,146,60,.45)}.spause h4{margin:0 0 4px}.spause .dots i.on{background:#34d399}
 
 .stp{display:flex;gap:10px;margin:12px 0}.stp .n{flex:none;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center;font-weight:700;font-size:13px}
+.cmp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:13px;margin:10px 0}.cmp div{padding:8px;border-radius:10px;background:rgba(255,255,255,.06);text-align:center}.cmp b{display:block;font-size:16px}
 </style>
 </head>
 <body>
@@ -483,14 +484,41 @@ const QTAB = { 0.10: -1.282, 0.05: -1.645, 0.025: -1.960, 0.01: -2.326, 0.005: -
 function solve(f, a, b) { let fa = f(a); for (let i = 0; i < 200; i++) { const m = (a + b) / 2, fm = f(m); if (fa * fm <= 0) b = m; else { a = m; fa = fm; } } return (a + b) / 2; }
 
 /* ============ Speicher ============ */
+/* Geräte-Kennung (wird nicht mit übertragen) – damit Versuche von mehreren Geräten zusammengeführt werden können */
+function devId() {
+  let d = null; try { d = localStorage.getItem('lernapp-dev'); } catch (e) {}
+  if (!d) { d = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); try { localStorage.setItem('lernapp-dev', d); } catch (e) {} }
+  return d;
+}
+/* Pro Aufgabentyp: b = Stand vor dem Update [n, ok], c = Zähler je Gerät, h = letzte 5 Versuche [Zeit, ok, Gerät] */
+function gMig(g) {
+  if (!g.c) { g.b = [g.n || 0, g.ok || 0]; g.c = {}; g.h = (g.last || []).map((v, i) => [i, v, 'base']); }
+  return g;
+}
+function gSum(g) {
+  const cs = Object.values(g.c);
+  g.n = g.b[0] + cs.reduce((a, x) => a + x[0], 0); g.ok = g.b[1] + cs.reduce((a, x) => a + x[1], 0);
+  g.last = g.h.map(x => x[1]); return g;
+}
+function gMerge(a, b) {   /* idempotent: mehrfaches Zusammenführen zählt nichts doppelt */
+  a = gMig(JSON.parse(JSON.stringify(a))); b = gMig(JSON.parse(JSON.stringify(b)));
+  const baseFrom = b.b[0] > a.b[0] ? b : a, r = { b: baseFrom.b.slice(), c: {} };
+  for (const src of [a, b]) for (const [dv, x] of Object.entries(src.c)) if (!r.c[dv] || x[0] > r.c[dv][0]) r.c[dv] = x.slice();
+  const seen = new Set(), real = [];
+  for (const x of a.h.concat(b.h)) { if (x[2] === 'base') continue; const k = x[0] + '|' + x[2]; if (!seen.has(k)) { seen.add(k); real.push(x); } }
+  r.h = baseFrom.h.filter(x => x[2] === 'base').concat(real).sort((x, y) => x[0] - y[0]).slice(-5);
+  return gSum(r);
+}
 const Store = {
   k: 'mathe-lernapp-v1',
   d: null,
-  load() { try { this.d = JSON.parse(localStorage.getItem(this.k)) || {}; } catch (e) { this.d = {}; } this.d.g = this.d.g || {}; this.d.tests = this.d.tests || []; this.d.lex = this.d.lex || {}; return this.d; },
+  load() { try { this.d = JSON.parse(localStorage.getItem(this.k)) || {}; } catch (e) { this.d = {}; } this.d.g = this.d.g || {}; this.d.tests = this.d.tests || []; this.d.lex = this.d.lex || {}; this.d.lext = this.d.lext || {}; Object.values(this.d.g).forEach(gMig); return this.d; },
   save() { try { localStorage.setItem(this.k, JSON.stringify(this.d)); } catch (e) { } },
-  rec(gid, ok, task) { const g = this.d.g[gid] = this.d.g[gid] || { n: 0, ok: 0, last: [] }; g.n++; if (ok) g.ok++; g.last = (g.last.concat([ok ? 1 : 0])).slice(-5);
+  rec(gid, ok, task) { const g = gMig(this.d.g[gid] = this.d.g[gid] || { n: 0, ok: 0, last: [] }), dv = devId(), t = Math.max(Date.now(), g.h.length ? g.h[g.h.length - 1][0] + 1 : 0);   /* eindeutige Zeit je Versuch */
+    const c = g.c[dv] = g.c[dv] || [0, 0]; c[0]++; if (ok) c[1]++;
+    g.h.push([t, ok ? 1 : 0, dv]); g.h = g.h.slice(-5); gSum(g);
     /* Begriffe-Quiz zählt wie Karteikarten: richtig → ein Fach weiter, falsch → zurück in Fach 1 */
-    if (task && task.lexId) { const L = this.d.lex = this.d.lex || {}; L[task.lexId] = ok ? Math.min((L[task.lexId] || 0) + 1, 5) : 1; }
+    if (task && task.lexId) { const L = this.d.lex = this.d.lex || {}; L[task.lexId] = ok ? Math.min((L[task.lexId] || 0) + 1, 5) : 1; (this.d.lext = this.d.lext || {})[task.lexId] = t; }
     this.save(); }
 };
 
@@ -5195,7 +5223,7 @@ const SPR = { run: null, res: null, sel: {} };
 const sprKey = subj => 'spr-pause-' + subj;
 function sprSave(withDraft) {   /* aktuelle Aufgabe inkl. Zahlen, Eingaben und verstrichener Zeit mitspeichern */
   const r = SPR.run; if (!r) return;
-  const x = { task: null, tgid: r.task ? r.task.gid : null, el: Date.now() - r.start, tEl: 0, draft: null };
+  const x = { task: null, tgid: r.task ? r.task.gid : null, el: Date.now() - r.start, tEl: 0, draft: null, at: Date.now() };
   if (r.task && r.phase === 'ask') {
     try { x.task = serTask(r.task); } catch (e) {}
     x.tEl = SPR_HID ? SPR_HID - r.tStart : Date.now() - r.tStart;
@@ -7762,7 +7790,8 @@ const statTxt = st => `${st.n.toLocaleString('de-DE')} Aufgabe${st.n === 1 ? '' 
 function syncLocal() { const o = {}; SYNC_KEYS().forEach(k => { const v = localStorage.getItem(k); if (v != null) o[k] = v; }); return o; }
 async function syncExport() {
   const t = new Date(), iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-  const blob = new Blob([JSON.stringify({ app: 'uni-lernapp', v: 1, saved: t.toISOString(), data: syncLocal() })], { type: 'application/json' });
+  const ua = navigator.userAgent, from = /Mobi|iPhone/i.test(ua) ? 'Handy' : /Android|iPad|Tablet/i.test(ua) ? 'Tablet' : 'Computer';
+  const blob = new Blob([JSON.stringify({ app: 'uni-lernapp', v: 2, saved: t.toISOString(), from, data: syncLocal() })], { type: 'application/json' });
   const name = `Lernapp-Fortschritt-${iso}.json`;
   try {
     const file = new File([blob], name, { type: 'application/json' });
@@ -7770,6 +7799,30 @@ async function syncExport() {
   } catch (e) { if (e && e.name === 'AbortError') return 'abort'; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); return 'download';
+}
+const jp = s => { try { return JSON.parse(s || 'null'); } catch (e) { return null; } };
+function syncMerge(R) {   /* Stand dieses Geräts + Datei zusammenführen – nichts geht verloren */
+  const L = syncLocal(), out = {};
+  const A = jp(L[Store.k]) || {}, B = jp(R[Store.k]) || {}, S = Object.assign({}, B, A);
+  S.g = {}; const ga = A.g || {}, gb = B.g || {};
+  for (const id of new Set([...Object.keys(ga), ...Object.keys(gb)])) S.g[id] = ga[id] && gb[id] ? gMerge(ga[id], gb[id]) : gMig(JSON.parse(JSON.stringify(ga[id] || gb[id])));
+  S.lex = {}; S.lext = {}; const la = A.lex || {}, lb = B.lex || {}, ta = A.lext || {}, tb = B.lext || {};
+  for (const id of new Set([...Object.keys(la), ...Object.keys(lb)])) {
+    const x = ta[id] || 0, y = tb[id] || 0, useB = !(id in la) || (id in lb && (y > x || (y === x && lb[id] > la[id])));
+    S.lex[id] = useB ? lb[id] : la[id]; const tt = useB ? y : x; if (tt) S.lext[id] = tt;
+  }
+  const seen = new Set(); S.tests = [];
+  for (const t of (A.tests || []).concat(B.tests || [])) { const k = (t.subj || 'mathe') + '|' + t.date; if (!seen.has(k)) { seen.add(k); S.tests.push(t); } }
+  S.tests.sort((x, y) => (x.date || 0) - (y.date || 0));
+  S.activeTest = A.activeTest || B.activeTest; if (!S.activeTest) delete S.activeTest;
+  out[Store.k] = JSON.stringify(S);
+  const UA = jp(L[UNI_KEY]) || {}, UB = jp(R[UNI_KEY]) || {}, U = Object.assign({}, UB, UA);
+  U.exams = Object.assign({}, UB.exams || {}, UA.exams || {}); out[UNI_KEY] = JSON.stringify(U);
+  for (const k of ['spr-pause-mathe', 'spr-pause-eb']) {
+    const a = jp(L[k]), b = jp(R[k]); const w = a && b ? ((b.at || 0) > (a.at || 0) ? R[k] : L[k]) : (L[k] || R[k]);
+    if (w) out[k] = w;
+  }
+  return out;
 }
 function syncApply(data) {
   SYNC_KEYS().forEach(k => { try { if (data[k] != null) localStorage.setItem(k, data[k]); else localStorage.removeItem(k); } catch (e) {} });
@@ -7783,11 +7836,11 @@ function openSettings() {
   const base = () => `<div class="row"><h3 class="sp" style="margin:0">Einstellungen</h3><button class="ibtn" data-close>✕</button></div>
     <h4 style="margin:14px 0 2px">Fortschritt übertragen</h4>
     <p class="muted small" style="margin:0 0 4px">Dein Fortschritt ist nur auf diesem Gerät gespeichert. So nimmst du ihn auf ein anderes Gerät mit:</p>
-    <div class="stp"><span class="n">1</span><div class="sp"><b>Auf dem alten Gerät:</b> sichern – die Datei schickst du dir z. B. per WhatsApp oder Mail.<button class="btn pri" data-exp style="width:100%;margin-top:8px">⬆ Fortschritt sichern</button></div></div>
-    <div class="stp"><span class="n">2</span><div class="sp"><b>Auf dem neuen Gerät:</b> die App öffnen und die Datei laden.<button class="btn" data-imp style="width:100%;margin-top:8px">⬇ Fortschritt laden</button></div></div>
+    <div class="stp"><span class="n">1</span><div class="sp"><b>Auf dem einen Gerät:</b> sichern – die Datei schickst du dir z. B. per WhatsApp oder Mail.<button class="btn pri" data-exp style="width:100%;margin-top:8px">⬆ Fortschritt sichern</button></div></div>
+    <div class="stp"><span class="n">2</span><div class="sp"><b>Auf dem anderen Gerät:</b> die App öffnen und die Datei laden.<button class="btn" data-imp style="width:100%;margin-top:8px">⬇ Fortschritt laden</button></div></div>
     <input type="file" id="syncfile" accept=".json,application/json" style="display:none">
     <div id="syncmsg"></div>
-    <p class="muted small" style="margin:10px 0 0">Stand auf diesem Gerät: ${statTxt(syncStats(syncLocal()))}<br>Laden ersetzt den Stand auf dem Gerät, auf dem du lädst – Mathe, EB, Tests, pausierter Sprint und Klausurdaten.</p>`;
+    <p class="muted small" style="margin:10px 0 0">Stand auf diesem Gerät: ${statTxt(syncStats(syncLocal()))}<br><b>Laden führt zusammen:</b> Was du auf beiden Geräten geübt hast, zählt – nichts wird überschrieben. Du kannst so oft hin und her übertragen, wie du willst.</p>`;
   m.innerHTML = `<div class="panel glass">${base()}</div>`;
   const panel = m.querySelector('.panel'), msg = t => { m.querySelector('#syncmsg').innerHTML = t; };
   let pending = null;
@@ -7799,10 +7852,13 @@ function openSettings() {
         let o = null; try { o = JSON.parse(rd.result); } catch (err) {}
         if (!o || o.app !== 'uni-lernapp' || !o.data || !o.data[Store.k]) { msg('<p class="small" style="color:var(--bad);margin:8px 0 0">✗ Das ist keine Fortschritts-Datei der Lernapp.</p>'); e.target.value = ''; return; }
         pending = o.data;
-        panel.innerHTML = `<div class="row"><h3 class="sp" style="margin:0">Fortschritt laden?</h3><button class="ibtn" data-close>✕</button></div>
-          <p style="margin:12px 0 6px"><b>Datei:</b> gesichert am ${esc(fmtD(o.saved))}<br>${statTxt(syncStats(o.data))}</p>
-          <p class="muted small" style="margin:0 0 14px">Ersetzt den Stand auf diesem Gerät (${statTxt(syncStats(syncLocal()))}).</p>
-          <div class="actions"><button class="btn" data-back>Abbrechen</button><button class="btn pri grow" data-ok>Laden &amp; ersetzen</button></div>`;
+        const n = x => syncStats(x).n.toLocaleString('de-DE'), merged = syncMerge(o.data);
+        panel.innerHTML = `<div class="row"><h3 class="sp" style="margin:0">Fortschritt zusammenführen?</h3><button class="ibtn" data-close>✕</button></div>
+          <p style="margin:12px 0 4px"><b>Datei:</b> ${o.from ? 'vom ' + esc(o.from) + ', ' : ''}gesichert am ${esc(fmtD(o.saved))}</p>
+          <div class="cmp"><div>dieses Gerät<b>${n(syncLocal())}</b>Aufgaben</div><div>Datei<b>${n(o.data)}</b>Aufgaben</div><div>danach<b>${n(merged)}</b>Aufgaben</div></div>
+          <p class="muted small" style="margin:0 0 12px">Es kommt alles dazu, was nur auf dem anderen Gerät geübt wurde: Aufgaben, Begriffe-Quiz, Ansatz-Training, Tests. Für den Fortschrittsbalken zählen pro Aufgabentyp die letzten 5 Versuche – egal, auf welchem Gerät.</p>
+          <div class="actions"><button class="btn" data-back>Abbrechen</button><button class="btn pri grow" data-ok>Zusammenführen</button></div>
+          <p class="small" style="margin:12px 0 0;text-align:center"><a href="#" data-repl style="color:var(--muted);text-decoration:underline">stattdessen komplett ersetzen</a></p>`;
       };
       rd.readAsText(f);
     };
@@ -7814,8 +7870,15 @@ function openSettings() {
     if (e.target.closest('[data-exp]')) { const r = await syncExport(); if (r === 'download') msg('<p class="small" style="color:var(--ok);margin:8px 0 0">✓ Datei gespeichert (Ordner „Downloads“).</p>'); else if (r === 'shared') msg('<p class="small" style="color:var(--ok);margin:8px 0 0">✓ Datei geteilt.</p>'); return; }
     if (e.target.closest('[data-imp]')) { m.querySelector('#syncfile').click(); return; }
     if (e.target.closest('[data-back]')) { pending = null; panel.innerHTML = base(); wire(); return; }
-    if (e.target.closest('[data-ok]') && pending) {
-      syncApply(pending); pending = null;
+    if (e.target.closest('[data-repl]') && pending) {   /* zweite Stufe: ausdrücklich bestätigen */
+      e.preventDefault();
+      panel.innerHTML = `<div class="row"><h3 class="sp" style="margin:0">Komplett ersetzen?</h3><button class="ibtn" data-close>✕</button></div>
+        <p style="margin:12px 0 14px">Der Stand auf diesem Gerät (${statTxt(syncStats(syncLocal()))}) wird gelöscht und durch die Datei ersetzt (${statTxt(syncStats(pending))}).</p>
+        <div class="actions"><button class="btn" data-back>Abbrechen</button><button class="btn pri grow" data-okrepl>Ersetzen</button></div>`;
+      return;
+    }
+    if ((e.target.closest('[data-ok]') || e.target.closest('[data-okrepl]')) && pending) {
+      syncApply(e.target.closest('[data-okrepl]') ? pending : syncMerge(pending)); pending = null;
       panel.innerHTML = `<div class="row"><h3 class="sp" style="margin:0">✓ Fortschritt geladen</h3><button class="ibtn" data-close>✕</button></div>
         <p style="margin:12px 0 14px">${statTxt(syncStats(syncLocal()))} – du kannst direkt weiterlernen.</p><div class="actions"><button class="btn pri grow" data-close>Fertig</button></div>`;
       render(); return;
