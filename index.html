@@ -312,6 +312,11 @@ table.tk td{font-size:13.5px}
   .sheet{font-size:17px}
 }
 @media (min-width:1400px) and (orientation:landscape){ html{zoom:1.2} #app{max-width:1240px} }
+.rel{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin:4px 6px 0 0;border:1px solid;line-height:1.4}
+.rel.hi{color:#34d399;border-color:rgba(52,211,153,.5);background:rgba(52,211,153,.12)}
+.rel.mid{color:#fbbf24;border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.10)}
+.rel.no{color:#94a3b8;border-color:rgba(148,163,184,.4);background:rgba(148,163,184,.10)}
+.relrow{margin-top:2px}ol.qa{margin:10px 0 0;padding-left:22px}ol.qa li{margin:3px 0}
 </style>
 </head>
 <body>
@@ -1207,7 +1212,10 @@ function pickFresh(key, n) {
   const r = RECENT[key] || [], all = [...Array(n).keys()], cand = all.filter(i => !r.includes(i));
   const i = pick(cand.length ? cand : all); RECENT[key] = r.concat(i).slice(-Math.max(1, Math.floor(n * 0.75))); return i;
 }
-const MCQ = (id, topic, title, bank) => { MCBANK[id] = bank; const g = { id, topic, title, mcq: true, f: () => { const b = MCBANK[id]; const [q, r, w, why] = b[pickFresh(id, b.length)]; return { q, fields: [mc('', r, w)], sol: why || (typeof whyOf === 'function' ? whyOf(id, q) : '') }; } }; GENS.push(g); };
+let MC_NOEXCL = false; const EXCL_IDX = {};   /* Verständnisfragen zu ausgeschlossenen Themen (Index je Bank) – nicht in Test/Sprint/Probeklausur */
+function mcIdx(id, n) { const x = MC_NOEXCL && EXCL_IDX[id]; if (!x) return pickFresh(id, n); const ok = Array.from({ length: n }, (_, i) => i).filter(i => !x.has(i)); return ok[pickFresh(id + '#ok', ok.length)]; }
+const poolTask = g => { MC_NOEXCL = true; try { return newTask(g); } finally { MC_NOEXCL = false; } };
+const MCQ = (id, topic, title, bank) => { MCBANK[id] = bank; const g = { id, topic, title, mcq: true, f: () => { const b = MCBANK[id]; const [q, r, w, why] = b[mcIdx(id, b.length)]; return { q, fields: [mc('', r, w)], sol: why || (typeof whyOf === 'function' ? whyOf(id, q) : '') }; } }; GENS.push(g); };
 const MCADD = (id, items) => MCBANK[id].push(...items);
 
 /* ==================================================== Kapitel 1 */
@@ -5186,47 +5194,54 @@ const EXAM_POOLS = [
   { title: '3 Statistik & Wahrscheinlichkeit', ids: ['desk', 'cov', 'quant', 'pfziel', 'pf', 'reggraph', 'streuwahl', 'regkenn', 'regrueck', 'var_rel', 'nvp', 'nvzwischen', 'nvquant', 'zv'], n: [5, 10] }
 ];
 
-/* ---------------------------------------------------------------- Probeklausur: Ansicht & Start */
-let EXAM_LEN = 'voll', EXAM_MIN = 115;
-const EXAM_REF = 40;   // Altklausuren: 36–46 Aufgaben, Ø 40
-const examLimit = k => EXAM_MIN ? Math.max(15, Math.round(EXAM_MIN * EXAM_POOLS.reduce((a, p) => a + p.n[k], 0) / EXAM_REF / 5) * 5) : 0;
+/* ---------------------------------------------------------------- Probeklausur: Ansicht & Start (je Fach, siehe XCFG) */
+const EXAM_MA = { subj: 'mathe', pools: EXAM_POOLS, ref: 40, mins: [[115, '115 min (Klausur Januar)'], [90, '90 min']], back: '#/m', title: 'Probeklausur', route: '#/klausur',
+  hero: 'Aufbau wie die Altklausuren: erst Verständnisfragen, dann Funktionen, Finanzmathematik und Statistik – in dieser Reihenfolge. Auswertung am Ende.',
+  note: 'Die Altklausuren hatten 36–46 Aufgaben (im Schnitt 40).', vollTxt: ' (wie die Klausur)',
+  tip: 'Wie in der Klausur werden Prozentergebnisse mal als <b>Dezimalzahl</b> (0,0317), mal <b>in Prozent ohne Zeichen</b> (3,17) abgefragt – achte auf den Hinweis unter dem Eingabefeld. Taschenrechner unten rechts.' };
+const XST = { mathe: { len: 'voll', min: 115 }, eb: { len: 'voll', min: 80 } };
+const XCFG = () => SUBJ === 'eb' && typeof EXAM_EB !== 'undefined' ? EXAM_EB : EXAM_MA;
+const xst = () => XST[XCFG().subj];
+const xPools = () => XCFG().pools.map(p => Object.assign({}, p, { ids: p.ids.filter(id => GEN_BY_ID[id] && !isExcl(GEN_BY_ID[id])) }));
+const examLimit = k => { const st = xst(), C = XCFG(); return st.min ? Math.max(15, Math.round(st.min * C.pools.reduce((a, p) => a + p.n[k], 0) / C.ref / 5) * 5) : 0; };
 function viewExam() {
-  const k = EXAM_LEN === 'kurz' ? 0 : 1, tot = EXAM_POOLS.reduce((a, p) => a + p.n[k], 0);
-  return `<div class="k4">` + header('Probeklausur', '#/m') + `
-  <div class="hero"><h2>Probeklausur</h2><p>Aufbau wie die Altklausuren: erst Verständnisfragen, dann Funktionen, Finanzmathematik und Statistik – in dieser Reihenfolge. Auswertung am Ende.</p></div>
-  <div class="glass sect"><h4>Ablauf (${tot} Aufgaben)</h4><table class="tb">${EXAM_POOLS.map(p => `<tr><td style="text-align:left">${p.title}</td><td>${p.n[k]}</td></tr>`).join('')}</table>
-  <p class="small muted" style="margin-top:8px">Die Altklausuren hatten 36–46 Aufgaben (im Schnitt 40).</p>
-  <h4 style="margin-top:14px">Länge</h4><div class="chips"><button class="tog ${k === 0 ? 'on' : ''}" data-xlen="kurz">Kurz · ${EXAM_POOLS.reduce((a, p) => a + p.n[0], 0)} Aufgaben</button><button class="tog ${k === 1 ? 'on' : ''}" data-xlen="voll">Voll · ${EXAM_POOLS.reduce((a, p) => a + p.n[1], 0)} Aufgaben (wie die Klausur)</button></div>
-  <h4 style="margin-top:14px">Bearbeitungszeit</h4><div class="chips"><button class="tog ${EXAM_MIN === 115 ? 'on' : ''}" data-xmin="115">115 min (Klausur Januar)</button><button class="tog ${EXAM_MIN === 90 ? 'on' : ''}" data-xmin="90">90 min</button><button class="tog ${!EXAM_MIN ? 'on' : ''}" data-xmin="0">ohne Zeitlimit</button></div>
-  ${EXAM_MIN ? `<p class="small" style="margin-top:8px">⏱ Countdown: <b>${examLimit(k)} min</b>${k === 0 ? ` (anteilig zu ${EXAM_MIN} min für 40 Aufgaben)` : ''}. Die Restzeit steht oben rechts; ab 10 min wird sie rot, bei 0 wird automatisch abgegeben. Schließt du die App, pausiert die Zeit.</p>` : ''}
-  <p class="small muted" style="margin-top:12px">Wie in der Klausur werden Prozentergebnisse mal als <b>Dezimalzahl</b> (0,0317), mal <b>in Prozent ohne Zeichen</b> (3,17) abgefragt – achte auf den Hinweis unter dem Eingabefeld. Taschenrechner unten rechts.</p></div>
+  const C = XCFG(), st = xst(), k = st.len === 'kurz' ? 0 : 1, P = C.pools, tot = P.reduce((a, p) => a + p.n[k], 0), full = P.reduce((a, p) => a + p.n[1], 0);
+  return `<div class="k4">` + header(C.title, C.back) + `
+  <div class="hero"><h2>${C.title}</h2><p>${C.hero}</p></div>
+  <div class="glass sect"><h4>Ablauf (${tot} Aufgaben)</h4><table class="tb">${P.map(p => `<tr><td style="text-align:left">${p.title}</td><td>${p.n[k]}</td></tr>`).join('')}</table>
+  <p class="small muted" style="margin-top:8px">${C.note}</p>
+  <h4 style="margin-top:14px">Länge</h4><div class="chips"><button class="tog ${k === 0 ? 'on' : ''}" data-xlen="kurz">Kurz · ${P.reduce((a, p) => a + p.n[0], 0)} Aufgaben</button><button class="tog ${k === 1 ? 'on' : ''}" data-xlen="voll">Voll · ${full} Aufgaben${C.vollTxt}</button></div>
+  <h4 style="margin-top:14px">Bearbeitungszeit</h4><div class="chips">${C.mins.map(([m, l]) => `<button class="tog ${st.min === m ? 'on' : ''}" data-xmin="${m}">${l}</button>`).join('')}<button class="tog ${!st.min ? 'on' : ''}" data-xmin="0">ohne Zeitlimit</button></div>
+  ${st.min ? `<p class="small" style="margin-top:8px">⏱ Countdown: <b>${examLimit(k)} min</b>${k === 0 ? ` (anteilig zu ${st.min} min für ${full} Aufgaben)` : ''}. Die Restzeit steht oben rechts; ab 10 min wird sie rot, bei 0 wird automatisch abgegeben. Schließt du die App, pausiert die Zeit.</p>` : ''}
+  <p class="small muted" style="margin-top:12px">${C.tip}</p></div>
   ${Store.d.activeTest ? `<p class="small muted" style="margin-top:12px">Hinweis: Die Probeklausur ersetzt deinen angefangenen Test.</p>` : ''}
   <div class="actions"><button class="btn pri grow" id="xstart">${ICONS.test} Probeklausur starten</button></div></div>`;
 }
 function mountExam() {
-  $app.querySelectorAll('[data-xlen]').forEach(b => b.onclick = () => { EXAM_LEN = b.dataset.xlen; render(); });
-  $app.querySelectorAll('[data-xmin]').forEach(b => b.onclick = () => { EXAM_MIN = +b.dataset.xmin; render(); });
+  $app.querySelectorAll('[data-xlen]').forEach(b => b.onclick = () => { xst().len = b.dataset.xlen; render(); });
+  $app.querySelectorAll('[data-xmin]').forEach(b => b.onclick = () => { xst().min = +b.dataset.xmin; render(); });
   const b = document.getElementById('xstart'); if (b) b.onclick = startExam;
 }
 function examTask(g) {
-  const t = newTask(g);
+  const t = poolTask(g);
+  if (XCFG().subj !== 'mathe') return t;
   t.fields = t.fields.map(f => f.type === 'num' && f.unit === '%' && Math.random() < 0.5 ? Object.assign({}, f, { ans: f.ans / 100, dec: f.dec + 2, unit: '', fmt: 'dez' }) : f);
   return t;
 }
 function startExam() {
-  const k = EXAM_LEN === 'kurz' ? 0 : 1, items = [];
-  EXAM_POOLS.forEach(p => {
-    const ids = p.ids.filter(id => GEN_BY_ID[id]), pool = shuffle(ids.slice());
+  const C = XCFG(), k = xst().len === 'kurz' ? 0 : 1, items = [];
+  xPools().forEach(p => {
+    const ids = p.ids, pool = shuffle(ids.slice());
     for (let i = 0; i < p.n[k]; i++) { const id = pool.length ? pool.pop() : pick(ids), t = examTask(GEN_BY_ID[id]); t.sec = p.title; items.push(t); }
   });
-  SUBJ = 'mathe'; TestState.subj = 'mathe';
-  TestState.cfg = { subj: 'mathe', exam: true, ch: [], topics: [], n: items.length, mc: true, calc: true, az: false, steps: false };
+  SUBJ = C.subj; TestState.subj = C.subj;
+  TestState.cfg = { subj: C.subj, exam: true, ch: [], topics: [], n: items.length, mc: true, calc: true, az: false, steps: false };
   TestState.items = items.map(t => ({ task: t, ans: null, res: null })); TestState.idx = 0; TestState.elapsed = 0; TestState.resumeAt = Date.now(); TestState.limit = examLimit(k) * 60000; TestState.exam = true; TestState.timeUp = false;
   saveTest(); location.hash = '#/test/run';
 }
-const examCard = () => `<div class="glass kcard k4" style="margin-top:14px;border-color:var(--acc)" data-go="#/klausur">
+const examCard = () => `<div class="glass kcard k4" style="margin-top:14px;border-color:var(--acc)" data-go="${SUBJ === 'eb' ? '#/eklausur' : '#/klausur'}">
     <div class="row"><div class="ico" style="font-size:22px">📝</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Probeklausur</h3>
-    <div class="sub">Aufbau wie die Altklausuren · Wahr/Falsch, Funktionen, Finanzen, Statistik</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div></div>`;
+    <div class="sub">${SUBJ === 'eb' ? '80 Minuten · Aufbau wie die Probeklausur · nur klausurrelevante Themen' : 'Aufbau wie die Altklausuren · Wahr/Falsch, Funktionen, Finanzen, Statistik'}</div></div>${ICONS.next.replace('<svg', '<svg style="width:22px;color:var(--muted)"')}</div></div>`;
 
 "use strict";
 /* ================= Sprint-Modus =================
@@ -5260,7 +5275,7 @@ function sprResume() {
   r.start = Date.now() - (r.el || 0); r.tStart = Date.now(); r.flash = '';
   r.due = (r.due || []).filter(d => r.gids.includes(d.gid));
   if (r.phase === 'ask' && r.task && GEN_BY_ID[r.task.gid]) { r.task = deserTask(r.task); r.tStart = Date.now() - (r.tEl || 0); }   /* dieselbe Aufgabe, gleiche Zeit */
-  else if (r.phase === 'ask' && r.tgid && GEN_BY_ID[r.tgid]) { r.task = sprShort(newTask(GEN_BY_ID[r.tgid])); r.lv = genLevel(GEN_BY_ID[r.tgid]); r.draft = null; }
+  else if (r.phase === 'ask' && r.tgid && GEN_BY_ID[r.tgid]) { r.task = sprShort(poolTask(GEN_BY_ID[r.tgid])); r.lv = genLevel(GEN_BY_ID[r.tgid]); r.draft = null; }
   else { r.phase = 'fb'; r.task = null; r.draft = null; }
   SPR.run = r; SPR.res = null; if (location.hash === '#/sprint/run') render(); else location.hash = '#/sprint/run';
 }
@@ -5289,8 +5304,8 @@ function genLevel(g) {
 const genProg = id => { const s = Store.d.g[id]; return s && s.last.length ? sum(s.last) / 5 : 0; };
 const lvChip = lv => `<span class="lvl ${lv}">${SPR_LV[lv]}</span>`;
 const sprTopics = () => TOPICS.filter(t => chSubj(chapterOf(t.ch)) === SUBJ && !isLexT(t.id) && gensOf(t.id).some(g => !g.az));
-const sprGens = tid => gensOf(tid).filter(g => !g.az);
-const sprWrong = () => GENS.filter(g => !g.az && genSubj(g) === SUBJ && !isLexT(g.topic)).filter(g => { const s = Store.d.g[g.id]; return s && s.last.length && s.last[s.last.length - 1] === 0; }).sort((a, b) => genProg(a.id) - genProg(b.id)).slice(0, 5).map(g => g.id);
+const sprGens = tid => gensOf(tid).filter(g => !g.az && !isExcl(g));
+const sprWrong = () => GENS.filter(g => !g.az && !isExcl(g) && genSubj(g) === SUBJ && !isLexT(g.topic)).filter(g => { const s = Store.d.g[g.id]; return s && s.last.length && s.last[s.last.length - 1] === 0; }).sort((a, b) => genProg(a.id) - genProg(b.id)).slice(0, 5).map(g => g.id);
 const sprAk = () => GENS.filter(g => g.ak && !g.az && genSubj(g) === SUBJ).map(g => g.id);
 const fmtMS = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -5407,6 +5422,9 @@ const SPR_ASK = {
   rst_barwert: [/Wie hoch ist die Rückstellung heute und nach einem Jahr, und wie wird die Aufzinsung gebucht\?/, 'Wie wird die Aufzinsung im ersten Jahr gebucht?'],
   rst_schaetz: [/Wie hoch sind die neue Rückstellung, der Zinsanteil und der operative Anteil der Veränderung\?/, 'Wie hoch ist der operative Anteil der Veränderung?'],
   rst_entsorgung: [/Ermittle den Barwert der Rückbauverpflichtung, die Aufzinsung und die Abschreibung/, 'Ermittle die Abschreibung'],
+  anleihe_komplett: [/<ol type="a" class="qa">[^]*?<\/ol>(<div class="small muted"[^]*?<\/div>)?/, t => ` Mit welchem Wert ist die Anleihe am 31.12.${t.fields[0].label.match(/\d{4}/)[0]} in der Bilanz anzusetzen?`],
+  neubew_maschine: [/<ol type="a" class="qa">[^]*?<\/ol>/, ' Wie wird die Neubewertung gebucht?'],
+  handy_vertrag: [/<ol type="a" class="qa">[^]*?<\/ol>(<div class="small muted"[^]*?<\/div>)?/, ' Wie viel Umsatz aus dem Netzzugang wird im ersten Jahr erfasst?'],
   dupont: [/Bestimme Umsatzrendite, Kapitalumschlag und ROA/, 'Bestimme den ROA'],
   ccc: [/Berechne DIO, DSO, DPO und den Cash Conversion Cycle/, 'Berechne den Cash Conversion Cycle'],
 };
@@ -5431,7 +5449,7 @@ function sprNext() {
     else { const m = Math.min(...c.map(g => r.st[g].s)); id = pick(c.filter(g => r.st[g].s === m)); }
   }
   r.due = r.due.filter(d => d.gid !== id); r.last = id;
-  const g = GEN_BY_ID[id]; r.task = sprShort(newTask(g)); r.lv = genLevel(g); r.phase = 'ask'; r.tStart = Date.now(); r.flash = '';
+  const g = GEN_BY_ID[id]; r.task = sprShort(poolTask(g)); r.lv = genLevel(g); r.phase = 'ask'; r.tStart = Date.now(); r.flash = '';
 }
 function sprDone(r) { return r.goal === 'zeit' ? (Date.now() - r.start) / 60000 >= SPR_MIN : sprOpen(r).length === 0; }
 function sprFinish() { if (SPR_TIMER) { clearInterval(SPR_TIMER); SPR_TIMER = null; } const r = SPR.run; if (!r) return; sprClear(r.subj); r.end = Date.now(); SPR.res = r; SPR.run = null; location.hash = '#/sprint/done'; }
@@ -6820,15 +6838,15 @@ G3('hk_auslastung', 'e-vorrat', 'Herstellungskosten & Beschäftigungsgrad', () =
   };
 }, { st: true, nv: 3 });
 G3('verbrauchsfolge', 'e-vorrat', 'FIFO, LIFO, Durchschnitt', () => {
-  const k = R(4, 6), buys = Array.from({ length: k }, () => [rA(2, 20, 1) * 10, rA(15, 35, 1)]), tot = sum(buys.map(b => b[0])), sold = Math.round(tot * R(40, 80) / 100 / 10) * 10, end = tot - sold, cost = sum(buys.map(b => b[0] * b[1]));
+  const ab = Math.random() < 0.5, k = ab ? R(4, 5) : R(4, 6), buys = Array.from({ length: k }, () => [rA(2, 20, 1) * 10, rA(15, 35, 1)]), tot = sum(buys.map(b => b[0])), sold = Math.round(tot * R(40, 80) / 100 / 10) * 10, end = tot - sold, cost = sum(buys.map(b => b[0] * b[1]));   /* ab: erste Zeile = Anfangsbestand (wie Probeklausur) */
   const take = (arr) => { let n = end, v = 0; for (const [q, p] of arr) { const t = Math.min(q, n); v += t * p; n -= t; if (!n) break; } return v; };
   const fifo = take(buys.slice().reverse()), lifo = take(buys), avg = cost / tot * end;
-  const mon = ['Januar', 'März', 'April', 'Juni', 'August', 'Oktober'];
+  const mon = ab ? ['1.1. (Anfangsbestand)', 'März', 'Mai', 'Juli', 'September'] : ['Januar', 'März', 'April', 'Juni', 'August', 'Oktober'];
   return {
-    q: T`Anfangsbestand 0. Einkäufe: <table class="tb"><tr><th>Datum</th><th>Stück</th><th>€/Stück</th></tr>${buys.map((b, i) => `<tr><td>${mon[i]}</td><td>${b[0]}</td><td>${b[1]}</td></tr>`).join('')}</table>Verkauft wurden ${A(sold)} Stück. Bewerte den Endbestand nach FIFO, LIFO und gewogenem Durchschnitt.`,
-    fields: [numE('FIFO =', fifo), numE('LIFO =', lifo), num('Durchschnitt =', avg, 2, '€'), mc('Nach IFRS unzulässig:', 'LIFO', ['FIFO', 'Durchschnitt'])],
-    sol: T`Endbestand ${A(end)} Stück. FIFO: jüngste Käufe bleiben → ${A(fifo)}; LIFO: älteste bleiben → ${A(lifo)}; Durchschnitt ${A(cost)}/${A(tot)} = ${nt(cost / tot, 4)} × ${A(end)} = ${nt(avg)}. LIFO ist nach IFRS verboten (HGB erlaubt).`,
-    steps: [S('Endbestand in Stück', 'Summe Einkäufe − Verkauf', [num('Endbestand =', end, 0, 'Stück')], ''), S('FIFO', 'Endbestand aus den letzten Einkäufen', [numE('FIFO =', fifo)], 'von unten nach oben in der Tabelle'), S('LIFO', 'Endbestand aus den ersten Einkäufen', [numE('LIFO =', lifo)], ''), S('Durchschnitt', 'Gesamtkosten / Gesamtmenge × Endbestand', [num('Durchschnitt =', avg, 2, '€'), mc('Nach IFRS unzulässig:', 'LIFO', ['FIFO', 'Durchschnitt'])], '')]
+    q: T`${ab ? 'Anfangsbestand und Einkäufe des Jahres' : 'Anfangsbestand 0. Einkäufe'}: <table class="tb"><tr><th>Datum</th><th>Stück</th><th>€/Stück</th></tr>${buys.map((b, i) => `<tr><td>${mon[i]}</td><td>${b[0]}</td><td>${b[1]}</td></tr>`).join('')}</table>Verkauft wurden ${A(sold)} Stück. Bewerte den Endbestand nach FIFO, LIFO und gewogenem Durchschnitt.`,
+    fields: [numE('FIFO =', fifo), numE('LIFO =', lifo), Object.assign(num('Durchschnitt =', avg, 2, '€'), { tol: end * 0.005 + 0.02 }), mc('Nach IFRS unzulässig:', 'LIFO', ['FIFO', 'Durchschnitt'])],
+    sol: T`Endbestand ${A(end)} Stück. FIFO: jüngste Käufe bleiben → ${A(fifo)}; LIFO: älteste bleiben → ${A(lifo)}; Durchschnitt ${A(cost)}/${A(tot)} ≈ ${fmtc(cost / tot, 2)} €/Stück; Endbestand ${A(cost)} × ${A(end)}/${A(tot)} = ${A(rnd(avg, 2))}. LIFO ist nach IFRS verboten (HGB erlaubt).`,
+    steps: [S('Endbestand in Stück', 'Summe Einkäufe − Verkauf', [num('Endbestand =', end, 0, 'Stück')], ''), S('FIFO', 'Endbestand aus den letzten Einkäufen', [numE('FIFO =', fifo)], 'von unten nach oben in der Tabelle'), S('LIFO', 'Endbestand aus den ersten Einkäufen', [numE('LIFO =', lifo)], ''), S('Durchschnitt', 'Gesamtkosten / Gesamtmenge × Endbestand', [Object.assign(num('Durchschnitt =', avg, 2, '€'), { tol: end * 0.005 + 0.02 }), mc('Nach IFRS unzulässig:', 'LIFO', ['FIFO', 'Durchschnitt'])], '')]
   };
 }, { st: true, nv: 3 });
 G3('niederstwert', 'e-vorrat', 'Niederstwertprinzip (NRV)', () => {
@@ -7008,8 +7026,8 @@ ${VL('Folien 10.3.2 · Meilengutschriften', T`Flug 400 € → 400 Meilen à 0,1
 <p>Zeitraumbezogen, wenn (a) der Kunde die Leistung gleichzeitig erhält und verbraucht (Wartung, Reinigung), (b) ein Vermögenswert des Kunden erstellt/verbessert wird (Bau auf Kundengrundstück) oder (c) kein alternativer Nutzen besteht und ein Zahlungsanspruch für die bisherige Leistung existiert. Sonst zeitpunktbezogen (Kontrollübergang: Eigentum, Besitz, Risiken, Abnahme, Zahlungsverpflichtung).</p>
 <p><b>HGB:</b> Realisationsprinzip – Umsatz erst bei Lieferung/Gefahrübergang; Langfristfertigung grundsätzlich nach Fertigstellung (Completed Contract).</p>`);
 
-EBT('e-analyse', 16, '6.2', 'Bilanzanalyse (nicht klausurrelevant)', T`
-<div class="box tip">Laut Vorlesung <b>nicht klausurrelevant</b> – zum Verständnis.</div>
+EBT('e-analyse', 16, '6.2', 'Bilanzanalyse', T`
+<div class="box tip">Laut Klausurhinweisen <b>möglich</b> – vor allem die <b>Interpretation</b> von Kennzahlen (Berechnungen sind eher Mittel zum Zweck).</div>
 <h3>Fundamentalanalyse</h3>
 <p>Untersucht Ursachen von Kursbewegungen anhand von Abschlussinformationen (im Gegensatz zur technischen Analyse von Kursen und Volumen). Basis: analytische Bilanz (operatives Vermögen netto = investiertes Kapital = Nettofinanzschulden + EK) und GuV bis EBIT/NOPAT.</p>
 <table class="tb"><tr><th>Kennzahl</th><th>Formel</th></tr>
@@ -7071,15 +7089,15 @@ G3('efftab', 'e-effzins', 'Effektivzinstabelle fortführen', () => {
     sol: T`BW Anfang = BW Ende Vorjahr = ${A(x.bw)}; Zins ${A(x.bw)} × \(${ptc(r, 0)}\) = ${A(x.z)}${t + 1 === n ? ' (im letzten Jahr so gerundet, dass genau das Nominal erreicht wird)' : ''}; BW Ende = ${A(x.bw)} + ${A(x.z)} − ${A(x.k)} = ${A(x.e)}.`
   };
 }, { nv: 3 });
-G3('effkredit', 'e-effzins', 'Kredit mit Disagio: Effektivzins', () => {
+G3('effkredit', 'e-effzins', 'Kredit mit Disagio: Effektivzinsmethode', () => {
   const K = rA(5, 50, 1) * 10000, q = pick([90, 92, 95, 96, 97, 98]), c = pick([3, 4, 5, 6]) / 100, n = pick([3, 4, 5]), sicht = pick(['Kreditgeber', 'Kreditnehmer']);
-  const pay = K * q / 100, cf = Array(n - 1).fill(K * c).concat([K * (1 + c)]), r = solve(x => pv(cf, x) - pay, 0.0001, 0.5), z1 = pay * r, k = K * c, bw1 = pay + z1 - k;
+  const pay = K * q / 100, cf = Array(n - 1).fill(K * c).concat([K * (1 + c)]), r = rnd(solve(x => pv(cf, x) - pay, 0.0001, 0.5) * 100, 2) / 100, z1 = pay * r, k = K * c, bw1 = pay + z1 - k;
   const s = sicht === 'Kreditgeber' ? [['Bank', k], ['Forderungen', z1 - k]] : [['Zinsaufwand', z1]], h = sicht === 'Kreditgeber' ? [['Zinsertrag', z1]] : [['Bank', k], ['Darlehensverbindlichkeit', z1 - k]];
   return {
-    q: T`Ein Darlehen über nominal ${E(K)}, Zins \(${ptc(c, 0)}\) p. a., endfällig nach ${n} Jahren, wird zu ${q} % ausgezahlt. Ermittle aus Sicht des <b>${sicht}s</b> den Effektivzins, den ${sicht === 'Kreditgeber' ? 'Zinsertrag' : 'Zinsaufwand'} im 1. Jahr und den Buchwert am Ende von Jahr 1. Wie wird der Zins im 1. Jahr gebucht (Zahlung per Bank)?${bookHint}`,
-    fields: [num('Effektivzins =', r * 100, 2, '%'), num(sicht === 'Kreditgeber' ? 'Zinsertrag Jahr 1 =' : 'Zinsaufwand Jahr 1 =', z1, 0, '€'), num('Buchwert Ende Jahr 1 =', bw1, 0, '€'), BOOK(s.map(([a, b]) => [a, Math.round(b)]), h.map(([a, b]) => [a, Math.round(b)]), [ent(['Zinsaufwand', Math.round(k)])])],
-    sol: T`Auszahlung ${A(pay)}; \(r\) aus \(${A(pay)} = \sum \frac{${A(k)}}{(1+r)^t} + \frac{${A(K)}}{(1+r)^{${n}}}\) → \(r = ${pt(r)}\). Zins Jahr 1 = ${A(pay)} × \(${pt(r)}\) = ${A(Math.round(z1))}; davon ${A(k)} gezahlt, ${A(Math.round(z1 - k))} erhöhen den Buchwert auf ${A(Math.round(bw1))}.`,
-    steps: [S('Auszahlungsbetrag', 'Nominal × Auszahlungskurs', [numE('Auszahlung =', pay)], ''), S('Effektivzins', 'interner Zinsfuß der Zahlungsreihe', [num('Effektivzins =', r * 100, 2, '%')], 'Mit dem TR: Zinssatz probieren, bis der Barwert = Auszahlung ist'), S('Zins & Buchwert', 'BW × r, BW + Zins − Kupon', [num(sicht === 'Kreditgeber' ? 'Zinsertrag Jahr 1 =' : 'Zinsaufwand Jahr 1 =', z1, 0, '€'), num('Buchwert Ende Jahr 1 =', bw1, 0, '€')], '')]
+    q: T`Ein Darlehen über nominal ${E(K)}, Zins \(${ptc(c, 0)}\) p. a. (jährlich nachschüssig), endfällig nach ${n} Jahren, wird zu ${q} % ausgezahlt. Der Effektivzinssatz beträgt \(${ptc(r, 2)}\). Ermittle aus Sicht des <b>${sicht}s</b> den ${sicht === 'Kreditgeber' ? 'Zinsertrag' : 'Zinsaufwand'} im 1. Jahr und den Buchwert am Ende von Jahr 1. Wie wird der Zins im 1. Jahr gebucht (Zahlung per Bank)?${bookHint}`,
+    fields: [num(sicht === 'Kreditgeber' ? 'Zinsertrag Jahr 1 =' : 'Zinsaufwand Jahr 1 =', z1, 0, '€'), num('Buchwert Ende Jahr 1 =', bw1, 0, '€'), BOOK(s.map(([a, b]) => [a, rnd(b, 2)]), h.map(([a, b]) => [a, rnd(b, 2)]), [ent(['Zinsaufwand', rnd(k, 2)]), ent(['Zinsertrag', rnd(k, 2)])].filter(x => !s.concat(h).some(e => ent([e[0], rnd(e[1], 2)]) === x)))],
+    sol: T`Auszahlung ${A(pay)} = Buchwert bei Zugang (${sicht === 'Kreditgeber' ? 'Forderungen an Bank' : 'Bank an Darlehensverbindlichkeit'} ${A(pay)}). Zins Jahr 1 = ${A(pay)} × \(${ptc(r, 2)}\) = ${A(rnd(z1, 2))}; davon ${A(k)} gezahlt, ${A(rnd(z1 - k, 2))} erhöhen den Buchwert auf ${A(rnd(bw1, 2))}. ${sicht === 'Kreditnehmer' ? `Nach HGB stünde die Verbindlichkeit dagegen mit dem Erfüllungsbetrag ${A(K)} in der Bilanz; das Disagio ${A(K - pay)} darf als aktiver RAP abgegrenzt und linear aufgelöst werden.` : 'Der Kreditgeber vereinnahmt das Disagio so über die Laufzeit als zusätzlichen Zinsertrag.'}`,
+    steps: [S('Auszahlungsbetrag', 'Nominal × Auszahlungskurs', [numE('Auszahlung =', pay)], 'Das ist der Buchwert bei Zugang'), S('Zins & Buchwert', 'BW × r, BW + Zins − Kupon', [num(sicht === 'Kreditgeber' ? 'Zinsertrag Jahr 1 =' : 'Zinsaufwand Jahr 1 =', z1, 0, '€'), num('Buchwert Ende Jahr 1 =', bw1, 0, '€')], `Kupon = ${A(k)}`)]
   };
 }, { st: true, nv: 2 });
 G3('disagio_hgb', 'e-effzins', 'Disagio nach HGB', () => {
@@ -7282,7 +7300,7 @@ AZ('az_eb_rst', 'e-rst', 'zuordnen', () => {
   return azAssign(T`„Erwartete Zahlung ${E(X)} in ${n} Jahren, Zinssatz ${r} %. Wie hoch ist die Rückstellung?“`, T`RSt = \frac{X}{(1+r)^n}`, [['X', A(X)], ['r', fmtc(r / 100, 2)], ['n', String(n)]], [String(n + 1), fmtc(r / 1000, 3)], 'Barwert der erwarteten Zahlung.');
 });
 
-/* Bilanzanalyse (nicht klausurrelevant) */
+/* Bilanzanalyse (laut Klausurhinweisen möglich: Interpretation) */
 G3('dupont', 'e-analyse', 'ROA nach DuPont', () => {
   const U = rA(50, 500, 10) * 1e6, G_ = Math.round(U * R(2, 15) / 100 / 1e6) * 1e6, K = Math.round(U * R(40, 150) / 100 / 1e6) * 1e6;
   return { q: T`Umsatz ${A(U / 1e6)} Mio. €, Ergebnis ${A(G_ / 1e6)} Mio. €, Gesamtkapital ${A(K / 1e6)} Mio. €. Bestimme Umsatzrendite, Kapitalumschlag und ROA.`, fields: [num('Umsatzrendite =', G_ / U * 100, 2, '%'), num('Kapitalumschlag =', U / K, 3, ''), num('ROA =', G_ / K * 100, 2, '%')], sol: T`\(\frac{${A(G_ / 1e6)}}{${A(U / 1e6)}} = ${pt(G_ / U)}\); \(\frac{${A(U / 1e6)}}{${A(K / 1e6)}} = ${nt(U / K, 3)}\); ROA = Produkt = \(${pt(G_ / K)}\).` };
@@ -7344,6 +7362,213 @@ EBLEX('ebe', [
   ['Cash Conversion Cycle', 'Kapitalbindungsdauer im operativen Geschäft: DIO + DSO − DPO.'],
   ['Zinsdeckungsgrad', 'EBIT / Zinsaufwand.']
 ]);
+
+"use strict";
+/* ================= Externe Berichterstattung – Klausurrelevanz (Hinweise WS 26/27), Kapitel 7 Klausurtraining, Probeklausur ================= */
+
+/* ---------------------------------------------------------------- Relevanz laut „Hinweise zur Abschlussklausur“ */
+/* Aufgabentypen zu ausgeschlossenen Themen: nicht in Test, Sprint, Probeklausur und Fortschritt – direkt üben geht weiterhin */
+const EB_EXCL = new Set(['publg', 'latsteuer', 'gewinnverwendung', 'tkonto', 'az_eb_abschluss']);
+function isExcl(g) { return !!g && EB_EXCL.has(g.id); }
+const REL = {
+  'e-buchung': ['hi'], 'e-ust': ['hi', 'USt'], 'e-abschl': ['hi', 'ARAP/PRAP'], 'e-abschr': ['hi'], 'e-vorrat': ['hi'],
+  'e-fiklass': ['hi'], 'e-effzins': ['hi'], 'e-ifrs15': ['hi'],
+  'e-kfr': ['mid'], 'e-immat': ['mid'], 'e-ecl': ['mid'], 'e-rst': ['mid'], 'e-analyse': ['mid', 'Interpretation']
+};
+const REL_NOTE = {
+  'e-hgb': ['no', 'Größenkriterien: nicht klausurrelevant'], 'e-ust': ['no', 'Latente Steuern: nicht klausurrelevant'],
+  'e-abschl': ['no', 'Abschluss über SBK/EBK: nicht klausurrelevant'], 'e-ek': ['no', 'Gewinnverwendung: nicht klausurrelevant'],
+  'e-effzins': ['txt', 'Effektivzins wird vorgegeben – selbst ausrechnen ist nicht klausurrelevant']
+};
+function relChips(tid) {
+  const r = REL[tid], n = REL_NOTE[tid]; if (!r && !n) return '';
+  const chip = r ? `<span class="rel ${r[0]}">${r[0] === 'hi' ? 'sehr wahrscheinlich' : 'möglich'}${r[1] ? ' · ' + r[1] : ''}</span>` : '';
+  const note = n ? (n[0] === 'no' ? `<span class="rel no">${n[1]}</span>` : `<div class="small muted" style="margin-top:4px">${n[1]}</div>`) : '';
+  return `<div class="relrow">${chip}${note}</div>`;
+}
+/* Verständnisfragen zu ausgeschlossenen Themen markieren */
+const EB_EXCL_RE = /\bSBK\b|\bEBK\b|Schlussbilanzkonto|Eröffnungsbilanzkonto|latente|Größenklasse|Größenkriterien|PublG|Bilanzgewinn|Umsatzkostenverfahren|Gesamtkostenverfahren/;
+/* … bleiben zum direkten Üben drin, kommen aber nicht in Test, Sprint und Probeklausur (MC_NOEXCL, siehe poolTask) */
+GENS.filter(g => /^e-/.test(g.topic) && MCBANK[g.id] && g.id !== 'lexq_eb').forEach(g => {
+  const b = MCBANK[g.id], x = new Set();
+  b.forEach((it, i) => { if (Array.isArray(it) && typeof it[0] === 'string' && !/Welche drei Kriterien/.test(it[0]) && EB_EXCL_RE.test(it[0] + ' ' + it[1])) x.add(i); });
+  if (x.size && x.size < b.length) EXCL_IDX[g.id] = x;
+});
+
+/* ---------------------------------------------------------------- Kapitel 7 Klausurtraining */
+CHAPTERS.push({ id: 17, subj: 'eb', cls: 'k4', icon: 'test', title: 'Klausurtraining', short: 'Klausurtraining', sub: 'Kapitel 7 · Klausurhinweise, Wissensfragen, Wahr/Falsch', hero: 'Klausurhinweise & Wissensfragen' });
+EBT('e-klausur', 17, '7.1', 'Klausur: Aufbau & Hinweise', T`
+<div class="box"><b>Rahmen</b><ul>
+<li><b>80 Minuten, 80 Punkte</b> – die Punkte je Aufgabe sind ungefähr die Minuten, die du dafür hast</li>
+<li>Antworten meist als <b>Freitext mit Rechenweg</b> (nur so zählen Folgefehler), vereinzelt Multiple Choice</li>
+<li>Gelöst wird nach <b>IFRS</b>, ohne Steuern – außer der <b>Umsatzsteuer</b> bei Kauf und Verkauf (HGB-Abweichungen können gefragt werden)</li>
+<li>Hilfsmittel: nicht programmierbarer Taschenrechner; ein <b>Kontenplan</b> liegt der Klausur bei</li>
+<li>Runden: kaufmännisch auf <b>2 Nachkommastellen</b> (auch in Zwischenschritten erlaubt)</li>
+<li>Fehlen Angaben: eigene Annahme treffen und hinschreiben</li></ul></div>
+<div class="box tip"><b>Typische Flüchtigkeitsfehler</b><ul>
+<li>Geometrisch-degressiv auf den <b>Buchwert</b> abschreiben – nicht auf das Abschreibungsvolumen</li>
+<li>Erzielbarer Betrag = der <b>höhere</b> Wert aus Nutzungswert und beizulegendem Zeitwert abzüglich Verkaufskosten</li>
+<li>Genau lesen: Ist der Wert des <b>Endbestands</b> oder der <b>Abgänge</b> gefragt?</li>
+<li>Die Antwort muss zur Frage passen – mit den Aufgaben beginnen, die du am besten kannst</li></ul></div>
+<div class="box"><b>Themen</b>
+<div style="margin-top:6px"><span class="rel hi">sehr wahrscheinlich</span> Abschreibungsverfahren · Vorräte (Herstellungskosten, Verbrauchsfolge) · Finanzinstrumente: Ansatz, Klassifizierung, Bewertung, Effektivzinsmethode · Umsatzerlöse · Buchungssätze inkl. ARAP/PRAP und USt · Interpretation der Ergebnisse</div>
+<div style="margin-top:8px"><span class="rel mid">möglich</span> Komponentenansatz · Kennzahlen interpretieren · Kapitalflussrechnung · Immaterielle (v. a. selbst erstellte) · Rückstellungen · Wertminderung finanzieller VW (ECL) · Neubewertung</div>
+<div style="margin-top:8px"><span class="rel no">ausgeschlossen</span> Eröffnungs-/Abschlussbuchungen über EBK und SBK · HGB-Paragraphen · Größenkriterien im Detail · Unternehmenssteuern (nur USt relevant) · UKV vs. GKV · Bilanzgewinn/ausschüttbarer Betrag · Effektivzins selbst berechnen</div></div>
+<p class="small muted">Quelle: Hinweise zur Abschlussklausur WS 2026/27 (Prof. Werner). Die Liste gilt für den regulären Klausurtermin und ist nicht abschließend.</p>`);
+
+/* Wissensfragen wie Aufgabe 1 der Probeklausur */
+MCQ3('eb_wissen', 'e-klausur', 'Wissensfragen (Probeklausur Aufgabe 1)', [
+  ['Wie ist ein Vermögenswert nach dem IFRS-Rahmenkonzept definiert?', 'eine gegenwärtige wirtschaftliche Ressource in der Verfügungsmacht des Unternehmens, die aus vergangenen Ereignissen stammt', ['jede Ausgabe, die künftig Nutzen verspricht', 'jeder Gegenstand im rechtlichen Eigentum des Unternehmens', 'jede Position, die nach HGB aktiviert werden darf'],
+    'Drei Merkmale: wirtschaftliche Ressource (Potenzial, Nutzen zu stiften), Verfügungsmacht und Ergebnis vergangener Ereignisse. Rechtliches Eigentum ist nicht nötig – entscheidend ist die Verfügungsmacht.'],
+  ['Welche Ansatzkriterien muss ein Vermögenswert nach IFRS zusätzlich erfüllen?', 'künftiger Nutzen ist wahrscheinlich und der Wert ist verlässlich bestimmbar', ['rechtliches Eigentum und Einzelveräußerbarkeit', 'Erwerb gegen Entgelt von Dritten', 'Wesentlichkeit und Vorsicht'],
+    'So die Musterlösung der Probeklausur: Ein Posten, der die Definition erfüllt, wird angesetzt, wenn der Nutzenzufluss wahrscheinlich und der Wert verlässlich messbar ist.'],
+  ['Was versteht man unter der Zahlungsbemessungsfunktion der Rechnungslegung?', 'aus dem Abschluss – vor allem dem Ergebnis – werden Zahlungen abgeleitet, z. B. Dividenden, Steuern, Boni', ['der Abschluss zeigt, wie viel Geld in der Kasse ist', 'der Abschluss bemisst die Zahlungsfähigkeit für Banken', 'der Abschluss legt die Kaufpreise für Vorräte fest'],
+    'Zahlungsbemessung heißt: Der Gewinn bestimmt Zahlungen an Eigentümer (Ausschüttung), an den Staat (Steuern) und an Manager (Boni). Die reine Information der Adressaten ist die Informationsfunktion.'],
+  ['Für welchen Abschluss spielt die Zahlungsbemessungsfunktion in Deutschland die zentrale Rolle?', 'den HGB-Einzelabschluss (Ausschüttung; Steuern über das Maßgeblichkeitsprinzip)', ['den IFRS-Konzernabschluss', 'IFRS- und HGB-Abschluss gleichermaßen', 'keinen von beiden'],
+    'IFRS-Abschlüsse sind nach Sicht des IASB „general purpose financial statements“ und dienen nur der Information. Dividenden und (über die Maßgeblichkeit) Steuern knüpfen an den HGB-Einzelabschluss an.'],
+  ['Woran knüpft das HGB die Publizitätspflichten einer Kapitalgesellschaft?', 'an Rechtsform, Kapitalmarktorientierung und Größe (Bilanzsumme, Umsatz, Mitarbeitende)', ['nur an die Höhe des Gewinns', 'an Branche und Standort', 'nur an die Zahl der Gesellschafter'],
+    'Haftungsbeschränkung erhöht die Anforderungen, kapitalmarktorientierte Kapitalgesellschaften gelten stets als groß (kapitalmarktorientierte Mutterunternehmen stellen ihren Konzernabschluss nach IFRS auf), und die Größe bestimmt die Erleichterungen. Konkrete Schwellenwerte sind nicht klausurrelevant.'],
+  ['Welcher Buchungssatz ist ein Aktivtausch?', 'Sachanlagen an Kasse', ['Kasse an Bankdarlehen', 'Verbindlichkeiten LuL an Bank', 'Bankdarlehen an Verbindlichkeiten LuL'],
+    'Beim Aktivtausch nimmt ein Aktivposten zu und ein anderer ab, die Bilanzsumme bleibt gleich. Kasse an Bankdarlehen ist eine Bilanzverlängerung, Verbindlichkeiten an Bank eine Bilanzverkürzung, Darlehen an Verbindlichkeiten ein Passivtausch.'],
+  ['Wofür steht die Abkürzung IAS?', 'International Accounting Standard(s)', ['International Auditing Standard(s)', 'Internal Accounting System', 'International Asset Standard(s)'],
+    'IAS sind die älteren, vom Vorgänger des IASB verabschiedeten Standards (z. B. IAS 16 Sachanlagen); neuere Standards heißen IFRS.'],
+  ['Wofür steht die Abkürzung GoB?', 'Grundsätze ordnungsmäßiger Buchführung', ['Gesetz über Bilanzierung', 'Grundlagen der Bilanzanalyse', 'Gewinn- oder Bestandsrechnung'],
+    'Die GoB sind die – teils kodifizierten, teils ungeschriebenen – Regeln, nach denen Bücher nach HGB zu führen sind (z. B. Vorsichtsprinzip, Realisationsprinzip).'],
+  ['Wofür steht FIFO?', 'First in – first out: die zuerst gekauften Vorräte gelten als zuerst verbraucht', ['Fair Income – Fair Output', 'First in – final out', 'Fixed Interest – Floating Output'],
+    'Bei FIFO bleiben die zuletzt gekauften Einheiten im Bestand. LIFO (Last in – first out) ist nach IFRS nicht zulässig.'],
+  ['Bei steigenden Preisen: Welches Verfahren zeigt den Vorratsbestand in der Bilanz marktnäher?', 'FIFO', ['LIFO', 'beide gleich', 'keines – nur der Durchschnitt'],
+    'Bei FIFO bleiben die jüngsten, teureren Einkäufe im Bestand – nahe an den aktuellen Wiederbeschaffungskosten. Bei LIFO bleiben die alten, billigen Bestände in der Bilanz.'],
+  ['Ein Unternehmen will im ersten Jahr einen möglichst hohen Gewinn zeigen. Welche Abschreibung wählt es (gleiche Nutzungsdauer und Restwert)?', 'zeitlich-linear', ['arithmetisch-degressiv', 'geometrisch-degressiv', 'die Wahl hat keinen Einfluss auf den Gewinn'],
+    'Degressive Verfahren schreiben am Anfang mehr ab. Linear ergibt im ersten Jahr den niedrigsten Abschreibungsaufwand und damit den höchsten Gewinn (Probeklausur Aufgabe 4.1).'],
+  ['Was ist der Effektivzinssatz einer Anleihe?', 'der interne Zinsfuß, bei dem der Barwert aller Zins- und Tilgungszahlungen genau dem Emissionserlös entspricht', ['der vertraglich vereinbarte Kupon', 'der Kupon geteilt durch den Nennwert', 'der Zinssatz der Zentralbank am Emissionstag'],
+    'Mit dem Effektivzins werden die Zahlungen so abgezinst, dass ihr Barwert dem Ausgabebetrag entspricht. In der Klausur ist er gegeben – selbst ausrechnen ist laut Hinweisen nicht gefragt.'],
+  ['Mit welchem Wert wird eine emittierte Anleihe nach HGB bei Ausgabe passiviert?', 'mit dem Erfüllungsbetrag (Nennwert); ein Agio wird als passiver RAP abgegrenzt', ['mit dem Ausgabebetrag inklusive Agio', 'mit dem Barwert zum Effektivzins', 'mit dem Kupon mal Laufzeit'],
+    'Nach HGB gilt der Erfüllungsbetrag. Wird über pari emittiert, ist die Differenz zum Erlös ein Ausgabeagio (Aufgeld), das als passiver RAP über die Laufzeit aufgelöst wird; ein Disagio darf als aktiver RAP abgegrenzt werden.'],
+  ['Wie ist der erzielbare Betrag bei einer Wertminderung nach IAS 36 definiert?', 'der höhere Wert aus Nutzungswert und beizulegendem Zeitwert abzüglich Verkaufskosten', ['der niedrigere Wert aus Nutzungswert und beizulegendem Zeitwert abzüglich Verkaufskosten', 'immer der Nutzungswert', 'immer der Buchwert'],
+    'Das Unternehmen kann das Asset nutzen oder verkaufen – es wählt das Bessere. Deshalb zählt der höhere der beiden Werte. Laut Klausurhinweisen ein typischer Flüchtigkeitsfehler.'],
+  ['Worauf wird der Satz der geometrisch-degressiven Abschreibung angewandt?', 'auf den Restbuchwert zu Beginn des Jahres', ['auf das Abschreibungsvolumen (AK minus Restwert)', 'immer auf die Anschaffungskosten', 'auf den Restwert'],
+    'Geometrisch-degressiv: fester Prozentsatz vom jeweiligen Buchwert. Auf das Abschreibungsvolumen anzuwenden ist laut Klausurhinweisen ein typischer Fehler.'],
+  ['Eine Immobilie wird gekauft; dazu fallen Notarkosten und eine Werbekampagne an. Was gehört zu den Anschaffungskosten?', 'Kaufpreis und Notarkosten, nicht die Werbekampagne', ['Kaufpreis, Notarkosten und Werbekampagne', 'nur der Kaufpreis', 'Kaufpreis und Werbekampagne'],
+    'Anschaffungsnebenkosten (Notar, Grundbuch, Grunderwerbsteuer) sind direkt zurechenbar und werden aktiviert. Werbung dient dem Vertrieb und ist Aufwand (Probeklausur Aufgabe 2.1).'],
+  ['Ein Vermögenswert braucht über ein Jahr bis zur Nutzungsbereitschaft und ist fremdfinanziert. Was gilt nach IFRS für die Zinsen in dieser Zeit?', 'sie werden als Teil der Anschaffungs-/Herstellungskosten aktiviert', ['sie sind immer sofort Aufwand', 'sie dürfen wahlweise aktiviert werden', 'sie werden als Rückstellung erfasst'],
+    'Bei einem qualifizierten Vermögenswert müssen direkt zurechenbare Fremdkapitalkosten aktiviert werden (IAS 23). Wurden sie zunächst als Aufwand gebucht: Sachanlage an Zinsaufwand.'],
+  ['Wie wird der Transaktionspreis eines Multikomponentenvertrags verteilt?', 'im Verhältnis der Einzelveräußerungspreise auf die Leistungsverpflichtungen', ['nach den tatsächlichen Zahlungen', 'gleichmäßig auf alle Leistungen', 'vollständig auf die zuerst erfüllte Leistung'],
+    'Schritt 4 des IFRS-15-Schemas: Aufteilung nach relativen Einzelveräußerungspreisen. So wird ein subventioniertes Handy höher bewertet als die Zuzahlung (Probeklausur Aufgabe 5).']
+]);
+
+/* Wahr oder falsch – inkl. Webinar 3 (Finanzinstrumente) */
+const EBWF = [
+  ['Die Erstbewertung finanzieller Vermögenswerte nach IFRS erfolgt zum beizulegenden Zeitwert, wobei je nach Kategorie Transaktionskosten einzubeziehen sind.', true, 'Bei AC und FVOCI werden Transaktionskosten in den Erstbuchwert einbezogen, bei FVTPL sofort als Aufwand erfasst.'],
+  ['Die Erstbewertung finanzieller Verbindlichkeiten nach IFRS erfolgt stets zum Erfüllungsbetrag.', false, 'Nach IFRS zum beizulegenden Zeitwert, in der Regel der erhaltene Betrag abzüglich Transaktionskosten; danach zu fortgeführten Anschaffungskosten nach der Effektivzinsmethode. Der Erfüllungsbetrag ist die HGB-Logik.'],
+  ['Die Erstbewertung finanzieller Verbindlichkeiten nach HGB erfolgt grundsätzlich zum Erfüllungsbetrag.', true, 'Nach HGB werden Verbindlichkeiten mit dem Betrag angesetzt, der zur Tilgung zu zahlen ist. Ein Disagio darf als aktiver RAP abgegrenzt werden.'],
+  ['Steigt ein Derivat im Wert, wird das nach HGB nicht bilanziell erfasst.', true, 'Realisations- und Imparitätsprinzip: Unrealisierte Gewinne aus schwebenden Geschäften werden nicht erfasst, drohende Verluste dagegen schon (Drohverlustrückstellung).'],
+  ['Steigt ein Derivat im Wert, erhöht das nach IFRS den Gewinn (GuV).', true, 'Derivate gehören zur Kategorie FVTPL: Wertänderungen laufen über die GuV (Ausnahme: Hedge Accounting).'],
+  ['Ein Derivat ist nur dann ein Finanzinstrument, wenn auch sein Basiswert ein Finanzinstrument ist.', false, 'Ein Vertrag mit Barausgleich auf den Bitcoin-Kurs ist ein Derivat und damit ein Finanzinstrument – obwohl Bitcoin selbst keines ist.'],
+  ['Bankguthaben und Bargeld sind finanzielle Vermögenswerte.', true, 'Zahlungsmittel sind das Paradebeispiel eines finanziellen Vermögenswerts (Kategorie AC).'],
+  ['Nach IFRS ist LIFO zur Bewertung von Vorräten zulässig.', false, 'IAS 2: Einzelzuordnung bzw. bei austauschbaren Vorräten FIFO oder gewogener Durchschnitt. LIFO ist nach HGB zulässig, nach IFRS nicht.'],
+  ['Bei steigenden Einkaufspreisen ergibt FIFO einen höheren Wert des Endbestands als LIFO.', true, 'Bei FIFO bleiben die jüngsten, teureren Einkäufe im Lager, bei LIFO die alten, billigeren.'],
+  ['Die geometrisch-degressive Abschreibung wird auf das Abschreibungsvolumen (Anschaffungskosten minus Restwert) angewandt.', false, 'Der Prozentsatz bezieht sich auf den jeweiligen Restbuchwert. Laut Klausurhinweisen ein typischer Flüchtigkeitsfehler.'],
+  ['Der erzielbare Betrag ist der niedrigere Wert aus Nutzungswert und beizulegendem Zeitwert abzüglich Verkaufskosten.', false, 'Es ist der <b>höhere</b> der beiden Werte – das Unternehmen wählt zwischen Nutzung und Verkauf die bessere Alternative.'],
+  ['Fremdkapitalkosten, die direkt einem qualifizierten Vermögenswert zuzurechnen sind, müssen nach IFRS aktiviert werden.', true, 'IAS 23: Aktivierungspflicht für qualifizierte Vermögenswerte (längerer Zeitraum bis zur Nutzungsbereitschaft).'],
+  ['Die Kosten einer Werbekampagne zum Kauf einer Immobilie gehören zu deren Anschaffungskosten.', false, 'Werbung ist nicht direkt dem Erwerb zurechenbar, sondern Vertriebs- bzw. Verwaltungsaufwand.'],
+  ['Ein vorsteuerabzugsberechtigtes Unternehmen aktiviert die beim Einkauf gezahlte Umsatzsteuer als Teil der Anschaffungskosten.', false, 'Die Vorsteuer ist eine Forderung gegenüber dem Finanzamt und wird gesondert gebucht (Vorsteuer an …).'],
+  ['Eine am 1.11. für zwölf Monate im Voraus bezahlte Versicherungsprämie führt beim Zahlenden zum 31.12. zu einem aktiven Rechnungsabgrenzungsposten.', true, 'Zehn Monate entfallen auf das Folgejahr: Dieser Teil wird als ARAP abgegrenzt, nur zwei Monate sind Aufwand des laufenden Jahres.'],
+  ['Wird eine Anleihe über pari ausgegeben (Kupon über dem Effektivzins), ist der Zinsaufwand nach der Effektivzinsmethode kleiner als die Kuponzahlung.', true, 'Zinsaufwand = Buchwert × Effektivzins. Die Differenz zum Kupon vermindert den Buchwert, bis er am Laufzeitende dem Nennwert entspricht.'],
+  ['Nach der Effektivzinsmethode wird ein Disagio über die Laufzeit als zusätzlicher Zinsaufwand verteilt.', true, 'Der Buchwert startet beim Auszahlungsbetrag und wächst jedes Jahr um (Zinsaufwand − Kupon) bis zum Nennwert.'],
+  ['Bei der indirekten Methode der Kapitalflussrechnung wird eine Zunahme der Forderungen LuL zum Gewinn addiert.', false, 'Mehr Forderungen heißt: Umsatz gebucht, aber noch kein Geld erhalten – die Zunahme wird abgezogen.'],
+  ['Abschreibungen werden bei der indirekten Methode zum Gewinn hinzugerechnet, weil sie nicht zahlungswirksam sind.', true, 'Sie haben den Gewinn gemindert, aber kein Geld gekostet – deshalb werden sie wieder addiert.'],
+  ['Eine Werterhöhung aus der Neubewertung einer Sachanlage wird grundsätzlich im sonstigen Ergebnis (OCI) erfasst.', true, 'Gegenbuchung in der Neubewertungsrücklage (über das OCI). Nur soweit sie eine frühere, in der GuV erfasste Abwertung rückgängig macht, ist sie Ertrag in der GuV.'],
+  ['Forschungskosten dürfen nach IAS 38 aktiviert werden, wenn der Erfolg der Forschung wahrscheinlich ist.', false, 'Forschungskosten sind immer Aufwand. Entwicklungskosten müssen nach IFRS aktiviert werden, wenn alle Ansatzkriterien erfüllt sind (nach HGB: Wahlrecht).'],
+  ['Umsatzerlöse aus einem Netzvertrag über 24 Monate werden zeitraumbezogen über die Laufzeit erfasst.', true, 'Der Kunde erhält und nutzt die Leistung laufend – die Leistungsverpflichtung wird über den Zeitraum erfüllt.'],
+  ['Bei einem Handy mit Netzvertrag wird beim Verkauf nur die Zuzahlung des Kunden als Umsatz erfasst.', false, 'Der Transaktionspreis wird nach Einzelveräußerungspreisen aufgeteilt. Auf das Handy entfällt meist mehr als die Zuzahlung; die Differenz wird als Vertragsvermögenswert aktiviert.']
+];
+G3('eb_wf', 'e-klausur', 'Wahr oder falsch?', () => {
+  const [s, r, e] = EBWF[pickFresh('eb_wf', EBWF.length)];
+  return { q: s, fields: [fixMC('', ['Wahr', 'Falsch'], r ? 0 : 1)], sol: `<b>${r ? 'Wahr' : 'Falsch'}.</b> ${e}` };
+}, { mc: true, nv: EBWF.length });
+GEN_BY_ID.eb_wf.mcq = true; MCBANK.eb_wf = EBWF;
+
+/* ---------------------------------------------------------------- Finanzinstrument: ja oder nein? (Webinar 3) */
+MCQ3('fi_ja', 'e-fiklass', 'Finanzinstrument: ja oder nein?', [
+  ['Barmittel in Höhe von 12.000 € (Kasse und Bankguthaben) – ein Finanzinstrument?', 'Ja', ['Nein'], 'Zahlungsmittel sind finanzielle Vermögenswerte; ein Bankguthaben ist ein vertraglicher Anspruch gegenüber der Bank.'],
+  ['Aktien eines anderen Unternehmens, die zu Spekulationszwecken gehalten werden – ein Finanzinstrument?', 'Ja', ['Nein'], 'Eigenkapitalinstrumente eines anderen Unternehmens sind finanzielle Vermögenswerte (hier Kategorie FVTPL).'],
+  ['An einer Börse gehandelte Emissionsrechte – ein Finanzinstrument?', 'Nein', ['Ja'], 'Emissionsrechte beruhen auf staatlicher Zuteilung, nicht auf einem Vertrag über Zahlungsmittel. Sie werden als immaterieller Vermögenswert oder Vorrat bilanziert – auch wenn sie handelbar sind.'],
+  ['2 Bitcoin, die als Bestand gehalten werden – ein Finanzinstrument?', 'Nein', ['Ja'], 'Bitcoin begründet keinen vertraglichen Anspruch auf Zahlungsmittel gegenüber einer Gegenpartei. Er wird als immaterieller Vermögenswert bilanziert (als Vorrat nur, wenn er im gewöhnlichen Geschäftsverlauf verkauft wird).'],
+  ['Ein Vertrag, der zu einer Ein- bzw. Auszahlung führt, wenn an einem künftigen Stichtag ein bestimmter Bitcoin-Kurs überschritten wird – ein Finanzinstrument?', 'Ja', ['Nein'], 'Das ist ein Derivat: Wert hängt von einem Basiswert ab, keine oder geringe Anfangsinvestition, Erfüllung in der Zukunft mit Barausgleich. Derivate sind Finanzinstrumente – auch wenn der Basiswert keines ist.'],
+  ['Forderungen aus Lieferungen und Leistungen – ein Finanzinstrument?', 'Ja', ['Nein'], 'Vertraglicher Anspruch auf Zahlungsmittel → finanzieller Vermögenswert (in der Regel Kategorie AC).'],
+  ['Verbindlichkeiten aus Lieferungen und Leistungen – ein Finanzinstrument?', 'Ja', ['Nein'], 'Vertragliche Pflicht, Zahlungsmittel zu liefern → finanzielle Verbindlichkeit.'],
+  ['Ein Darlehen, das das Unternehmen einem Kunden gewährt hat – ein Finanzinstrument?', 'Ja', ['Nein'], 'Vertraglicher Anspruch auf Zins und Tilgung → finanzieller Vermögenswert.'],
+  ['Eine gehaltene Anleihe eines anderen Unternehmens – ein Finanzinstrument?', 'Ja', ['Nein'], 'Schuldinstrument mit vertraglichen Zins- und Tilgungszahlungen → finanzieller Vermögenswert.'],
+  ['Ein Devisentermingeschäft – ein Finanzinstrument?', 'Ja', ['Nein'], 'Ein Termingeschäft ist ein Derivat und damit ein Finanzinstrument (Kategorie FVTPL).'],
+  ['Handelswaren im Lager – ein Finanzinstrument?', 'Nein', ['Ja'], 'Vorräte sind physische Vermögenswerte; es besteht kein vertraglicher Anspruch auf Zahlungsmittel.'],
+  ['Eine Maschine im Sachanlagevermögen – ein Finanzinstrument?', 'Nein', ['Ja'], 'Sachanlagen sind physische Vermögenswerte und keine Verträge über Zahlungsmittel.'],
+  ['Eine geleistete Anzahlung auf bestellte Rohstoffe – ein Finanzinstrument?', 'Nein', ['Ja'], 'Der Anspruch richtet sich auf die Lieferung von Waren, nicht auf Zahlungsmittel.'],
+  ['Eine im Voraus bezahlte Versicherungsprämie (aktiver RAP) – ein Finanzinstrument?', 'Nein', ['Ja'], 'Der Anspruch richtet sich auf eine Leistung (Versicherungsschutz), nicht auf Zahlungsmittel.'],
+  ['Eine Ertragsteuerschuld gegenüber dem Finanzamt – ein Finanzinstrument?', 'Nein', ['Ja'], 'Die Pflicht beruht auf Gesetz, nicht auf einem Vertrag – also keine finanzielle Verbindlichkeit.'],
+  ['Eine erhaltene Kundenanzahlung (Vertragsverbindlichkeit) – ein Finanzinstrument?', 'Nein', ['Ja'], 'Das Unternehmen schuldet die Lieferung von Waren oder Leistungen, nicht die Zahlung von Geld.'],
+  ['Goldbarren im Bestand – ein Finanzinstrument?', 'Nein', ['Ja'], 'Gold ist ein Rohstoff; es besteht kein vertraglicher Anspruch auf Zahlungsmittel gegenüber einer Gegenpartei.']
+]);
+
+/* ---------------------------------------------------------------- Probeklausur Aufgabe 3: Anleihe komplett */
+G3('anleihe_komplett', 'e-effzins', 'Anleihe: Barwert, Buchung, Buchwert, HGB', () => {
+  let N, c, r; do { N = pick([1, 2, 5, 10, 20, 50, 100]) * 1e6; c = R(2, 7) / 100; r = R(1, 8) / 100; } while (c === r);
+  const n = 3, Y = R(2024, 2027), k = N * c, pv1 = k / (1 + r), P = pv(Array(n - 1).fill(k).concat([N + k]), r);
+  const z1 = P * r, bw1 = P + z1 - k, bw2 = bw1 * (1 + r) - k, Z = rnd(z1, 2), K = rnd(k, 2), D = rnd(Math.abs(Z - K), 2);
+  const s = z1 < k ? [['Zinsaufwand', Z], ['Anleihe', D]] : [['Zinsaufwand', Z]], h = z1 < k ? [['Bank', K]] : [['Bank', K], ['Anleihe', D]];
+  const ex = [ent(['Zinsaufwand', K]), ent(['Bank', Z]), ent(['Anleihe', rnd(Math.abs(P - N), 2)])].filter(v => !s.concat(h).some(e => ent(e) === v));
+  return {
+    q: T`Die Delta AG emittiert am 02.01.${Y} eine Anleihe mit einem Nennwert von ${E(N)} (= Erfüllungsbetrag am Ende der Laufzeit), Laufzeit ${n} Jahre. Die Zinsen werden jährlich nachschüssig zum 31.12. gezahlt, Kupon \(${ptc(c, 0)}\). Der Effektivzinssatz beträgt \(${ptc(r, 0)}\). Geschäftsjahresende ist der 31.12.<ol type="a" class="qa"><li>Wie hoch ist der Barwert der ersten Kuponzahlung im Zeitpunkt der Emission?</li><li>Wie hoch ist der beizulegende Zeitwert der Anleihe bei Emission?</li><li>Mit welchem Wert würde die Anleihe nach HGB bei Ausgabe erfasst?</li><li>Wie wird die Anleihe am 31.12.${Y} fortgeschrieben (Zahlung per Bank)?</li><li>Mit welchem Wert ist die Anleihe am 31.12.${Y + 1} in der Bilanz anzusetzen?</li></ol>${bookHint}`,
+    fields: [num('a) Barwert 1. Kupon =', pv1, 0, '€'), num('b) Ausgabebetrag =', P, 0, '€'), numE('c) Wert nach HGB =', N), BOOK(s, h, ex, 'd) Buchung 31.12.'), num(`e) Buchwert 31.12.${Y + 1} =`, bw2, 0, '€')],
+    sol: T`a) Kupon ${A(K)} abgezinst: ${A(K)} / ${fmtc(1 + r, 2)} = ${A(rnd(pv1, 2))}. b) Barwert aller Zahlungen mit \(${ptc(r, 0)}\): ${A(rnd(P, 2))} (${P > N ? 'über pari – Agio' : 'unter pari – Disagio'}). c) HGB: Erfüllungsbetrag ${A(N)}${P > N ? '; die Differenz zum Erlös ist ein Ausgabeagio, das als passiver RAP abgegrenzt und über die Laufzeit aufgelöst wird' : '; ein Disagio darf als aktiver RAP abgegrenzt werden'}. d) Zinsaufwand ${A(rnd(P, 2))} × \(${ptc(r, 0)}\) = ${A(Z)}, gezahlt ${A(K)} → ${bookStr(s, h)}; Buchwert 31.12.${Y}: ${A(rnd(bw1, 2))}. e) ${A(rnd(bw1, 2))} × ${fmtc(1 + r, 2)} − ${A(K)} = ${A(rnd(bw2, 2))}.`
+  };
+}, { nv: 3 });
+
+/* ---------------------------------------------------------------- Probeklausur Aufgabe 4.2: Neubewertung einer Maschine */
+G3('neubew_maschine', 'e-wertm', 'Neubewertung einer Maschine (mit Abschreibung)', () => {
+  let AK, RW, ND, k, dep, BW, FV;
+  do { AK = R(5, 30) * 10000; RW = AK * pick([0, 10, 20]) / 100; ND = pick([5, 8, 10]); k = pick([2, 2, 3]); dep = (AK - RW) / ND; BW = AK - k * dep; FV = Math.round(BW * R(108, 140) / 100 / 1000) * 1000; }
+  while (dep % 1 || FV - BW < 2000 || ND - k < 2);
+  const Y = R(2022, 2026), up = FV - BW, nd = (FV - RW) / (ND - k), tr = nd - dep;
+  const ex = [ent(['Sonstige betriebliche Erträge', up]), ent(['Maschinen', FV]), ent(['Neubewertungsrücklage', FV])];
+  return {
+    q: T`Anfang ${Y} wird eine Maschine für ${E(AK)} angeschafft. Sie wird zeitlich-linear über ${ND} Jahre auf einen Restwert von ${E(RW)} abgeschrieben. Das Unternehmen nutzt das Neubewertungsmodell; am 31.12.${Y + k - 1} beträgt der beizulegende Zeitwert ${E(FV)}.<ol type="a" class="qa"><li>Wie hoch ist die jährliche Abschreibung?</li><li>Wie hoch ist der Buchwert am 31.12.${Y + k - 1} vor der Neubewertung?</li><li>Um welchen Betrag steigt der Buchwert durch die Neubewertung?</li><li>Wie wird die Neubewertung gebucht?</li></ol>${bookHint}`,
+    fields: [numE('a) Abschreibung p. a. =', dep), numE('b) Buchwert vor Neubewertung =', BW), numE('c) Neubewertungsbetrag =', up), BOOK([['Maschinen', up]], [['Neubewertungsrücklage', up]], ex, 'd) Buchung')],
+    sol: T`a) (${A(AK)} − ${A(RW)}) / ${ND} = ${A(dep)}. b) ${A(AK)} − ${k} × ${A(dep)} = ${A(BW)}. c) ${A(FV)} − ${A(BW)} = ${A(up)}. d) Die Werterhöhung wird im sonstigen Ergebnis erfasst: Maschinen ${A(up)} an Neubewertungsrücklage ${A(up)} (gleichwertig: an Ertrag OCI). Ab dem Folgejahr: Abschreibung (${A(FV)} − ${A(RW)}) / ${ND - k} = ${A(rnd(nd, 2))}; in Höhe der Mehrabschreibung von ${A(rnd(tr, 2))} pro Jahr darf die Neubewertungsrücklage in die Gewinnrücklagen umgebucht werden (Passivtausch, noch nicht im Jahr der Neubewertung).`
+  };
+}, { nv: 3 });
+
+/* ---------------------------------------------------------------- Probeklausur Aufgabe 5: Handy + Netzvertrag */
+G3('handy_vertrag', 'e-ifrs15', 'Handy mit Netzvertrag (Mehrkomponenten)', () => {
+  let P, m, f, z, TP, a;
+  do { P = R(8, 20) * 50; m = R(15, 30); f = R(Math.max(m + 5, 25), 50); z = R(1, 49); TP = z + 24 * f; a = TP * P / (P + 24 * m); } while (a - z < 50);
+  const cost = R(4, 8) * 50, aR = rnd(a, 2), vv = rnd(aR - z, 2), s = TP - a, y1 = s / 2;
+  const ex = [ent(['Umsatzerlöse', z]), ent(['Vertragsverbindlichkeit', vv]), ent(['Umsatzerlöse', TP])];
+  return {
+    q: T`Die Talkline AG vertreibt Mobiltelefone (Einkaufspreis ${E(cost)}) im Paket mit einem Netzvertrag über 24 Monate (Telefonie- und Datenflatrate). Die Listenpreise führen das Telefon mit ${E(P)} und den Netzvertrag mit ${E(m)} im Monat. Angebot an den Kunden: monatliche Gebühr ${E(f)} und Zuzahlung für das Telefon ${E(z)}. Ein Kunde schließt am 2.1. ab und leistet die Zuzahlung bar; das Telefon wird sofort ausgeliefert, der Netzzugang sofort freigeschaltet.<ol type="a" class="qa"><li>Wie hoch ist der Transaktionspreis?</li><li>Welcher Umsatz wird bei Verkauf für das Telefon erfasst?</li><li>Wie wird bei Verkauf gebucht (ohne Umsatzkosten)?</li><li>Wie viel Umsatz aus dem Netzzugang wird im ersten Jahr erfasst?</li></ol>${bookHint}`,
+    fields: [numE('a) Transaktionspreis =', TP), num('b) Umsatz Telefon =', a, 2, '€'), BOOK([['Kasse', z], ['Vertragsvermögenswert', vv]], [['Umsatzerlöse', aR]], ex, 'c) Buchung bei Verkauf'), num('d) Umsatz Netzzugang 1. Jahr =', y1, 2, '€')],
+    sol: T`Zwei Leistungsverpflichtungen: Telefon (zeitpunktbezogen) und Netzzugang über 24 Monate (zeitraumbezogen). a) ${A(z)} + 24 × ${A(f)} = ${A(TP)}. b) Einzelpreise ${A(P)} und 24 × ${A(m)} = ${A(24 * m)}; Telefon: ${A(TP)} × ${A(P)} / ${A(P + 24 * m)} = ${A(aR)}. c) Kasse ${A(z)}, Vertragsvermögenswert ${A(vv)} an Umsatzerlöse ${A(aR)} – keine passive Abgrenzung, da keine Vorauszahlung. d) Netzzugang ${A(rnd(s, 2))} über 24 Monate, im ersten Jahr die Hälfte: ${A(rnd(y1, 2))}.`
+  };
+}, { nv: 3 });
+
+/* ---------------------------------------------------------------- Probeklausur-Typen markieren */
+['fk_aktiv', 'ak_berechnen', 'ust_buchung', 'abgrenz', 'vorfalltyp', 'emission', 'efftab', 'abschr_vier', 'abschr_pol', 'neubewertung', 'mehrkomp', 'meilen', 'verbrauchsfolge', 'kfr_indirekt', 'kfr_bereich', 'kfr_korrektur',
+  'eb_wissen', 'anleihe_komplett', 'neubew_maschine', 'handy_vertrag'].forEach(AKG);
+
+/* ---------------------------------------------------------------- EB-Probeklausur: Aufbau wie die Probeklausur WS 2022, nur klausurrelevante Themen */
+const EXAM_EB = { subj: 'eb', ref: 17, mins: [[80, '80 min (wie Klausur)'], [60, '60 min']], back: '#/e', title: 'Probeklausur EB', route: '#/eklausur',
+  hero: 'Aufbau wie die Probeklausur WS 2022: acht Aufgabenblöcke quer durch das Semester, nach IFRS, ohne Steuern außer USt. Jedes Mal neue Zahlen, Auswertung am Ende.',
+  note: 'Nicht enthalten (laut Klausurhinweisen ausgeschlossen): Größenkriterien, latente Steuern, Gewinnverwendung/Bilanzgewinn, EBK/SBK-Buchungen, Effektivzins selbst berechnen, UKV vs. GKV. Die Diskussionsfrage fehlt, weil Freitext nicht automatisch bewertet werden kann.',
+  vollTxt: '', tip: 'In der echten Klausur schreibst du den Rechenweg dazu – hier zählt das Ergebnis. Taschenrechner unten rechts.',
+  pools: [
+    { title: '1 · Allgemeine Fragen (Wissen)', ids: ['eb_wissen', 'eb_wissen', 'eb_wf', 'eb_wf', 'fi_ja', 'zweckmc', 'ifrsmc', 'ansatzmc', 'abschrmc', 'vorratmc', 'fimc', 'eb_effmc', 'ifrs15mc', 'kfrmc'], n: [2, 3] },
+    { title: '2 · Buchungssätze (USt, ARAP/PRAP)', ids: ['ust_buchung', 'ust_rechnen', 'abgrenz', 'warenverkauf', 'buchung', 'ak_ust', 'vorfalltyp'], n: [1, 3] },
+    { title: '3 · Anleihe & Effektivzinsmethode', ids: ['anleihe_komplett', 'emission', 'efftab', 'effkredit', 'disagio_hgb'], n: [1, 2] },
+    { title: '4 · Sachanlagen: AK, Abschreibung, Neubewertung', ids: ['fk_aktiv', 'ak_berechnen', 'abschr_vier', 'abschr_jahr', 'abschr_kombi', 'abschr_pol', 'neubew_maschine', 'komponenten', 'wertminderung'], n: [1, 2] },
+    { title: '5 · Umsatzerlöse (IFRS 15)', ids: ['handy_vertrag', 'mehrkomp', 'meilen', 'mengenrabatt', 'fortschritt', 'finanzkomp'], n: [1, 2] },
+    { title: '6 · Vorräte: HK, FIFO/LIFO/Durchschnitt', ids: ['verbrauchsfolge', 'verbrauchsfolge', 'hk_auslastung', 'niederstwert', 'hk_hgb_ifrs'], n: [1, 2] },
+    { title: '7 · Kapitalflussrechnung', ids: ['kfr_indirekt', 'kfr_korrektur', 'kfr_bereich'], n: [1, 1] },
+    { title: '8 · „Möglich“: Rückstellungen, ECL, Immaterielle, Kennzahlen', ids: ['rst_barwert', 'rst_erwartung', 'rst_ansatz', 'rst_entsorgung', 'wb_tabelle', 'ecl_stufe', 'fe_aktiv', 'immatja', 'goodwill', 'gw_impairment', 'cgu', 'neubewertung', 'dupont', 'ccc'], n: [1, 2] }
+  ] };
 
 /* „Warum?“-Erklärungen zu den Verständnisfragen (MCQ-Banken).
    Zuordnung über ein eindeutiges Stück des Fragetextes: [Schlüssel, Erklärung]. */
@@ -7731,7 +7956,7 @@ const lexCatsS = () => LEX_CATS.filter(c => (c.subj || 'mathe') === SUBJ);
 function setSubj(parts) {
   let s = SUBJ;
   if (parts[0] === 'm' || parts[0] === 'formeln' || parts[0] === 'klausur') s = 'mathe';
-  else if (parts[0] === 'e') s = 'eb';
+  else if (parts[0] === 'e' || parts[0] === 'eklausur') s = 'eb';
   else if (parts[0] === 'k' && CHAPTERS.find(c => c.id === +parts[1])) s = chSubj(CHAPTERS.find(c => c.id === +parts[1]));
   else if ((parts[0] === 't' || parts[0] === 'sprint') && TOPICS.find(t => t.id === parts[1])) s = topicSubj(parts[1]);
   else if (parts[0] === 'sprint' && (parts[1] === 'run' || parts[1] === 'done') && (SPR.run || SPR.res)) s = (SPR.run || SPR.res).subj;
@@ -7918,7 +8143,7 @@ const topicOf = id => TOPICS.find(t => t.id === id);
 /* Fortschritt eines Themas: Anteil richtiger der letzten Versuche je Aufgabentyp */
 function topicProgress(tid) {
   if (isLexT(tid)) { const L = lexOfSubj(topicSubj(tid)); return L.length ? sum(L.map(e => Math.min(Store.d.lex[e.id] || 0, 4))) / (4 * L.length) : 0; }
-  const gs = gensOf(tid).filter(g => !g.az); if (!gs.length) return 0;
+  const all = gensOf(tid).filter(g => !g.az), gs = all.some(g => !isExcl(g)) ? all.filter(g => !isExcl(g)) : all; if (!gs.length) return 0;
   return sum(gs.map(g => { const s = Store.d.g[g.id]; if (!s || !s.last.length) return 0; return sum(s.last) / 5; })) / gs.length;
 }
 const chapterProgress = cid => { const ts = TOPICS.filter(t => t.ch === cid); return sum(ts.map(t => topicProgress(t.id))) / ts.length; };
@@ -7950,7 +8175,7 @@ function viewHome() {
       <div class="bar"><i style="width:${Math.round(chapterProgress(c.id) * 100)}%"></i></div>
     </div>`).join('')}
   </div>
-  ${M ? examCard() : ''}
+  ${M || typeof EXAM_EB !== 'undefined' ? examCard() : ''}
   ${sprintCard()}
   ${GENS.some(g => g.az && genSubj(g) === SUBJ) ? `<div class="glass kcard kt" style="margin-top:14px;--acc:#e879f9;--accb:#22d3ee" data-go="#/ansatz">
     <div class="row"><div class="ico" style="font-size:22px">🧩</div><div class="sp" style="margin-left:12px"><h3 style="margin:0">Ansatz-Training</h3>
@@ -7978,7 +8203,7 @@ function viewChapter(cid) {
   <div class="list">${TOPICS.filter(t => t.ch === cid).map(t => `
     <div class="glass trow" data-go="#/t/${t.id}">
       <span class="num">${t.nr}</span>
-      <div class="t"><b>${t.title}</b><small>${isLexT(t.id) ? lexOfSubj(topicSubj(t.id)).length + ' Begriffe · Karteikarten & Quiz' : variantsOf(t.id) + ' Aufgabenvarianten' + ((n => n ? ` <span class="akn">${n} Klausurtyp${n > 1 ? 'en' : ''}</span>` : '')(GENS.filter(g => g.topic === t.id && g.ak).length))}</small></div>
+      <div class="t"><b>${t.title}</b><small>${isLexT(t.id) ? lexOfSubj(topicSubj(t.id)).length + ' Begriffe · Karteikarten & Quiz' : variantsOf(t.id) + ' Aufgabenvarianten' + ((n => n ? ` <span class="akn">${n} Klausurtyp${n > 1 ? 'en' : ''}</span>` : '')(GENS.filter(g => g.topic === t.id && g.ak).length))}</small>${typeof relChips === 'function' ? relChips(t.id) : ''}</div>
       ${ring(topicProgress(t.id))}
     </div>`).join('')}
   </div>
@@ -8075,7 +8300,7 @@ function fieldHTML(f, i, ans) {
 }
 function taskHead(task, opts = {}) {
   const g = GEN_BY_ID[task.gid], t = topicOf(g.topic);
-  return `<div class="meta">${task.sec ? `<span class="chip akchip">${task.sec}</span>` : ''}<span class="chip acc">${esc(g.title)}</span>${g.ak && !task.sec ? '<span class="chip akchip">Altklausur-Typ</span>' : ''}${opts.showTopic || g.az ? `<span class="chip">${t.nr} ${esc(t.title)}</span>` : ''}${opts.extraChip || ''}${task.table ? `<button class="chip" data-modal="fst" style="cursor:pointer">Tabelle F_St</button>` : ''}</div>
+  return `<div class="meta">${task.sec ? `<span class="chip akchip">${task.sec}</span>` : ''}<span class="chip acc">${esc(g.title)}</span>${g.ak && !task.sec ? `<span class="chip akchip">${genSubj(g) === 'eb' ? 'Probeklausur-Typ' : 'Altklausur-Typ'}</span>` : ''}${opts.showTopic || g.az ? `<span class="chip">${t.nr} ${esc(t.title)}</span>` : ''}${opts.extraChip || ''}${task.table ? `<button class="chip" data-modal="fst" style="cursor:pointer">Tabelle F_St</button>` : ''}</div>
     <div class="q">${task.q}</div>${refHTML(task.gid)}`;
 }
 function taskHTML(task, opts = {}) {
@@ -8098,7 +8323,7 @@ function grade(f, a) {
   if (f.type === 'assign') return { st: Array.isArray(a) && assignMarks(f, a).every(Boolean) ? 'ok' : 'bad', msg: Array.isArray(a) && a.some(v => v == null) ? 'nicht alle zugeordnet' : '' };
   if (f.type === 'expr') { if (!a || !a.trim()) return { st: 'bad', msg: 'keine Eingabe' }; const r = checkExpr(a, f.fn, f.v); return { st: r.ok ? 'ok' : 'bad', msg: r.err }; }
   const v = parseNum(a); if (isNaN(v)) return { st: 'bad', msg: a ? 'keine gültige Zahl' : 'keine Eingabe' };
-  const diff = Math.abs(v - f.ans), tol = Math.pow(10, -f.dec) * 1.01;
+  const diff = Math.abs(v - f.ans), tol = f.tol != null ? f.tol : Math.pow(10, -f.dec) * 1.01;   /* f.tol: Zwischenrundung erlaubt */
   if (diff <= tol + 1e-9) return { st: 'ok' };
   if (diff <= Math.max(Math.abs(f.ans) * 0.002, 2.5 * tol)) return { st: 'near' };
   return { st: 'bad' };
@@ -8374,15 +8599,15 @@ function mountTestSetup() {
 }
 /* Im Test mit Rechenweg: alle Zwischenschritte als Felder, am Ende bewertet */
 function testTask(g, cfg) {
-  const t = newTask(g);
+  const t = poolTask(g);
   if (cfg.steps && hasSteps(g)) { const st = stepsOf(t); t.fields = st.flatMap((s, k) => s.f.map((f, j) => Object.assign({}, f, j === 0 ? { group: `Schritt ${k + 1}: ${s.t}` + (s.h ? ` <span class="small muted">${hTeX(s.h)}</span>` : '') } : {}))); t.stepped = true; }
   return t;
 }
 function startTest() {
   const cfg = TestState.cfg; TestState.subj = SUBJ;
   const kindOk = g => g.az ? cfg.az : g.mcq ? cfg.mc : cfg.calc;
-  let pool = GENS.filter(g => cfg.topics.includes(g.topic) && kindOk(g));
-  if (!pool.length) pool = GENS.filter(g => cfg.topics.includes(g.topic));
+  let pool = GENS.filter(g => cfg.topics.includes(g.topic) && kindOk(g) && !isExcl(g));
+  if (!pool.length) pool = GENS.filter(g => cfg.topics.includes(g.topic) && !isExcl(g));
   /* möglichst gleichmäßig über Unterthemen verteilen */
   const byT = {}; pool.forEach(g => (byT[g.topic] = byT[g.topic] || []).push(g));
   const tids = shuffle(Object.keys(byT)), items = [];
@@ -8401,7 +8626,7 @@ function viewTestRun() {
   const i = TestState.idx, N = TestState.items.length, it = TestState.items[i];
   const last = i === N - 1;
   const rm = remMs(), tim = rm != null ? `<span class="ttimer${rm < 600000 ? ' warn' : ''}" id="ttimer" title="Restzeit">⏱ ${fmtRem(rm)}</span>` : '';
-  return `<div class="kt">` + header(`${TestState.exam ? 'Klausur' : 'Test'} · ${i + 1}/${N}`, TestState.exam ? '#/klausur' : '#/test', tim) + `<div class="prog"><i style="width:${(i) / N * 100}%"></i></div><div style="height:14px"></div>
+  return `<div class="kt">` + header(`${TestState.exam ? 'Klausur' : 'Test'} · ${i + 1}/${N}`, TestState.exam ? (TestState.subj === 'eb' ? '#/eklausur' : '#/klausur') : '#/test', tim) + `<div class="prog"><i style="width:${(i) / N * 100}%"></i></div><div style="height:14px"></div>
   <div class="${chapterOf(topicOf(GEN_BY_ID[it.task.gid].topic).ch).cls}" id="tbox">${taskHTML(it.task, { showTopic: true, ans: it.ans, actions: `${i > 0 ? `<button class="btn" id="tprev">${ICONS.back}</button>` : ''}<button class="btn pri grow" id="tnext">${last ? 'Abgeben & auswerten' : 'Weiter'} ${ICONS.next}</button>` })}</div></div>`;
 }
 function mountTestRun() {
@@ -8600,7 +8825,7 @@ function render() {
   if (parts[0] === 'k' && chapterOf(+parts[1])) { html = viewChapter(+parts[1]); }
   else if (parts[0] === 'lex' && parts[1] === 'karten') { html = viewLexCards(); mount = mountLexCards; }
   else if (parts[0] === 't' && topicOf(parts[1])) { html = viewTopic(parts[1], parts[2]); if (parts[2] === 'ueben') mount = () => mountPractice(parts[1]); else if (parts[2] === 'ansatz') mount = () => mountPractice(parts[1], 'az'); else if (isLexT(parts[1])) mount = mountLex; }
-  else if (parts[0] === 'klausur') { html = viewExam(); mount = mountExam; }
+  else if (parts[0] === 'klausur' || parts[0] === 'eklausur') { html = viewExam(); mount = mountExam; }
   else if (parts[0] === 'sprint') { html = viewSprint(parts, q); mount = () => mountSprint(parts); }
   else if (parts[0] === 'ansatz') { html = viewAnsatzHome(); mount = mountAnsatzHome; }
   else if (parts[0] === 'formeln') { html = viewFormeln(); mount = mountFormeln; }
