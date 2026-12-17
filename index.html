@@ -5307,7 +5307,7 @@ function genLevel(g) {
 }
 const genProg = id => { const s = Store.d.g[id]; return s && s.last.length ? sum(s.last) / 5 : 0; };
 const lvChip = lv => `<span class="lvl ${lv}">${SPR_LV[lv]}</span>`;
-const sprTopics = () => TOPICS.filter(t => chSubj(chapterOf(t.ch)) === SUBJ && !isLexT(t.id) && gensOf(t.id).some(g => !g.az));
+const sprTopics = () => TOPICS.filter(t => chSubj(chapterOf(t.ch)) === SUBJ && !isLexT(t.id) && gensOf(t.id).some(g => !g.az && !isExcl(g)));
 const sprGens = tid => gensOf(tid).filter(g => !g.az && !isExcl(g));
 const sprWrong = () => GENS.filter(g => !g.az && !isExcl(g) && genSubj(g) === SUBJ && !isLexT(g.topic)).filter(g => { const s = Store.d.g[g.id]; return s && s.last.length && s.last[s.last.length - 1] === 0; }).sort((a, b) => genProg(a.id) - genProg(b.id)).slice(0, 5).map(g => g.id);
 const sprAk = () => GENS.filter(g => g.ak && !g.az && genSubj(g) === SUBJ).map(g => g.id);
@@ -5324,7 +5324,7 @@ function viewSprintHome() {
   <div class="mini">${`<button class="btn" data-sq="fehler" ${nW ? '' : 'disabled'}>↻ Fehler-Sprint<small>${nW ? `${nW} Typ${nW > 1 ? 'en' : ''} zuletzt falsch` : 'keine offenen Fehler'}</small></button>`}${nA ? `<button class="btn" data-sq="ak">📝 Altklausur-Sprint<small>Klausurtypen gemischt · 15 min</small></button>` : ''}</div>
   <div class="glass sect" style="margin-top:14px"><h4>Kapitel</h4><div class="chips">${chs.map(c => `<button class="tog ${c.id === ch ? 'on' : ''}" data-sch="${c.id}">${c.short}</button>`).join('')}</div>
   <h4 style="margin-top:16px">Welches Unterthema?</h4>
-  ${ts.map(t => `<div class="rl ${t.id === sel ? 'on' : ''}" data-st="${t.id}"><span class="rd"></span><span>${t.nr} ${t.title}<span class="pr"> · ${Math.round(topicProgress(t.id) * 100)} %</span>${typeof REL !== 'undefined' && REL[t.id] ? `<br><span class="rel ${REL[t.id][0]}">${REL[t.id][0] === 'hi' ? 'sehr wahrscheinlich' : 'möglich'}${REL[t.id][1] ? ' · ' + REL[t.id][1] : ''}</span>` : ''}</span><span class="n">${sprGens(t.id).length} Typen</span></div>`).join('')}</div>
+  ${ts.map(t => `<div class="rl ${t.id === sel ? 'on' : ''}" data-st="${t.id}"><span class="rd"></span><span>${t.nr} ${t.title}<span class="pr"> · ${Math.round(topicProgress(t.id) * 100)} %</span>${REL[t.id] ? '<br>' + relChip(t.id) : ''}</span><span class="n">${sprGens(t.id).length} Typen</span></div>`).join('')}</div>
   <div class="actions"><button class="btn pri grow" id="sgo" ${ts.some(t => t.id === sel) ? '' : 'disabled'}>Weiter ${ICONS.next}</button></div>
   <p class="small muted" style="margin-top:12px">Ein Sprint übt wenige Aufgabentypen schnell hintereinander. Falsche Aufgaben kommen mit neuen Zahlen wieder, bis sie 3× in Folge sitzen. Zum Wiederholen am nächsten Tag beim Ziel „Wiederholung (1×)“ wählen – dann reicht jeder Typ einmal richtig. Zählt in deinen Fortschritt.</p></div>`;
 }
@@ -7374,7 +7374,10 @@ EBLEX('ebe', [
 /* ---------------------------------------------------------------- Relevanz laut „Hinweise zur Abschlussklausur“ */
 /* Aufgabentypen zu ausgeschlossenen Themen: nicht in Test, Sprint, Probeklausur und Fortschritt – direkt üben geht weiterhin */
 const EB_EXCL = new Set(['publg', 'latsteuer', 'gewinnverwendung', 'tkonto', 'az_eb_abschluss']);
-function isExcl(g) { return !!g && EB_EXCL.has(g.id); }
+const EXCL = new Set(EB_EXCL);   /* alle Fächer – Mathe ergänzt in maklausur.js */
+function isExcl(g) { return !!g && EXCL.has(g.id); }
+/* Unterthema ganz ausgeschlossen (alle Aufgabentypen nicht klausurrelevant) */
+const topicOut = tid => { const gs = gensOf(tid).filter(g => !g.az); return gs.length > 0 && gs.every(isExcl); };
 const REL = {
   'e-buchung': ['hi'], 'e-ust': ['hi', 'USt'], 'e-abschl': ['hi', 'ARAP/PRAP'], 'e-abschr': ['hi'], 'e-vorrat': ['hi'],
   'e-fiklass': ['hi'], 'e-effzins': ['hi'], 'e-ifrs15': ['hi'],
@@ -7385,9 +7388,12 @@ const REL_NOTE = {
   'e-abschl': ['no', 'Abschluss über SBK/EBK: nicht klausurrelevant'], 'e-ek': ['no', 'Gewinnverwendung: nicht klausurrelevant'],
   'e-effzins': ['txt', 'Effektivzins wird vorgegeben – selbst ausrechnen ist nicht klausurrelevant']
 };
+/* Mathe: „besonders relevant“ (Eingrenzung WS 26/27), EB: „sehr wahrscheinlich“ / „möglich“ (Klausurhinweise) */
+const relLbl = (tid, k) => k === 'hi' ? (/^e-/.test(tid) ? 'sehr wahrscheinlich' : 'besonders relevant') : 'möglich';
+const relChip = tid => { const r = REL[tid]; return r ? `<span class="rel ${r[0]}">${relLbl(tid, r[0])}${r[1] ? ' · ' + r[1] : ''}</span>` : ''; };
 function relChips(tid) {
   const r = REL[tid], n = REL_NOTE[tid]; if (!r && !n) return '';
-  const chip = r ? `<span class="rel ${r[0]}">${r[0] === 'hi' ? 'sehr wahrscheinlich' : 'möglich'}${r[1] ? ' · ' + r[1] : ''}</span>` : '';
+  const chip = relChip(tid);
   const note = n ? (n[0] === 'no' ? `<span class="rel no">${n[1]}</span>` : `<div class="small muted" style="margin-top:4px">${n[1]}</div>`) : '';
   return `<div class="relrow">${chip}${note}</div>`;
 }
@@ -7598,6 +7604,49 @@ const EXAM_EB = { subj: 'eb', ref: 17, mins: [[80, '80 min (wie Klausur)'], [60,
     { title: '7 · Kapitalflussrechnung', ids: ['kfr_indirekt'], n: [1, 1] },
     { title: '8 · „Möglich“: Rückstellungen, ECL, Immaterielle, Kennzahlen', ids: ['rst_barwert', 'rst_erwartung', 'rst_entsorgung', 'wb_tabelle', 'fe_aktiv', 'goodwill', 'gw_impairment', 'cgu', 'neubewertung', 'dupont', 'ccc'], n: [1, 2] }
   ] };
+
+"use strict";
+/* ================= Mathe & Statistik – Eingrenzung für die Klausur im Wintersemester 2026/27 ================= */
+/* Aufgabentypen zu nicht relevanten Themen: nicht in Test, Sprint, Probeklausur und Fortschritt – direkt üben geht weiterhin */
+const MA_EXCL = [
+  /* Kap. 1: Unstetigkeitsstellen */ 'stetig', 'einseitig', 'rat_analyse', 'az_rat_ordnen', 'asymptote', 'rationalnull',
+  /* Kap. 1: Umkehrfunktionen */ 'inv', 'invexp', 'invlin', 'invpow', 'umkwert', 'umkabl',
+  /* Kap. 1: Regula falsi */ 'rf', 'rfcheck', 'rfexp', 'rfrendite', 'rf3', 'rfersetz', 'rfsek', 'zwsatz', 'rfmc',
+  /* Kap. 1: Differenzenquotient */ 'diffq',
+  /* Kap. 2: Transformation Renditestruktur → Zinsstruktur */ 'boot', 'boot4', 'par', 'az_boot_ordnen', 'zero1',
+  /* Kap. 3: Kovarianz, Korrelation, Beta für Zufallsvariablen */ 'zvcov', 'betazv', 'covregeln',
+  /* Kap. 3: symmetrische Schwankungsintervalle */ 'nvsym', 'nvintervall',
+  /* Kap. 3: Zentraler Grenzwertsatz, Binomialverteilung */ 'zgws', 'zgws2', 'zgwsmc', 'mittelwertzgws', 'binom', 'jahresrendite', 'wuerfelsumme2', 'nbenoetigt', 'summevar'
+];
+MA_EXCL.forEach(id => { if (GEN_BY_ID[id]) EXCL.add(id); });
+
+/* Verständnisfragen zu nicht relevanten Themen (Index in der Bank) – bleiben zum direkten Üben drin */
+const MA_EXCL_IDX = {
+  eigmc: [3, 5, 8, 11, 13, 14, 15, 16],   /* Umkehrfunktion, Polstelle, Sprung, Lücke */
+  nullmc: [8, 9],                          /* Polstelle, hebbare Lücke */
+  effmc: [4, 7, 8],                        /* mehrdeutige interne Zinsfüße, Renditen über 2 Jahre */
+  strukmc: [3, 4],                         /* Bootstrapping, Par Rate */
+  zvmc: [4, 5],                            /* Kovarianz von Zufallsvariablen */
+  nvmc: [0, 3, 7]                          /* Schwankungsintervalle μ ± kσ, fat tails */
+};
+Object.entries(MA_EXCL_IDX).forEach(([id, ix]) => { if (MCBANK[id]) EXCL_IDX[id] = new Set(ix.filter(i => i < MCBANK[id].length)); });
+
+Object.assign(REL, {
+  'f-null': ['hi', 'Break-even'], 'f-ext': ['hi', 'Gewinnmaximum, Betriebsoptimum'],
+  'z-meth': ['hi'], 'z-bw': ['hi'], 'z-rente': ['hi', 'inkl. ewige Renten'], 'z-eff': ['hi', 'inkl. Praktikerformel'], 'z-struk': ['hi', 'Spot & Forward Rates'],
+  's-desk': ['hi'], 's-pf': ['hi'], 's-reg': ['hi'], 's-quant': ['hi', 'Median, Quantile, VaR'], 's-zv': ['hi', 'E und V diskret'], 's-nv': ['hi', 'inkl. VaR']
+});
+Object.assign(REL_NOTE, {
+  'f-null': ['no', 'Polstellen & Lücken: nicht klausurrelevant'],
+  'f-eig': ['no', 'Umkehrfunktionen & Unstetigkeitsstellen: nicht klausurrelevant'],
+  'f-rf': ['no', 'nicht klausurrelevant'],
+  'f-abl': ['no', 'Differenzenquotient & Ableitung der Umkehrfunktion: nicht klausurrelevant'],
+  'z-eff': ['txt', 'Exakter Effektivzins nur bei eindeutiger Lösung und Kuponanleihen bis 2 Jahre'],
+  'z-struk': ['no', 'Bootstrapping & Par Rates: nicht klausurrelevant'],
+  's-zv': ['no', 'Kovarianz, ρ & Beta von Zufallsvariablen: nicht klausurrelevant'],
+  's-nv': ['no', 'Schwankungsintervalle: nicht klausurrelevant'],
+  's-zgws': ['no', 'nicht klausurrelevant']
+});
 
 /* „Warum?“-Erklärungen zu den Verständnisfragen (MCQ-Banken).
    Zuordnung über ein eindeutiges Stück des Fragetextes: [Schlüssel, Erklärung]. */
@@ -8175,7 +8224,7 @@ function topicProgress(tid) {
   const all = gensOf(tid).filter(g => !g.az), gs = all.some(g => !isExcl(g)) ? all.filter(g => !isExcl(g)) : all; if (!gs.length) return 0;
   return sum(gs.map(g => { const s = Store.d.g[g.id]; if (!s || !s.last.length) return 0; return sum(s.last) / 5; })) / gs.length;
 }
-const chapterProgress = cid => { const ts = TOPICS.filter(t => t.ch === cid); return sum(ts.map(t => topicProgress(t.id))) / ts.length; };
+const chapterProgress = cid => { const all = TOPICS.filter(t => t.ch === cid), ts = all.some(t => !topicOut(t.id)) ? all.filter(t => !topicOut(t.id)) : all; return ts.length ? sum(ts.map(t => topicProgress(t.id))) / ts.length : 0; };
 function ring(p, cls) {
   const r = 15, c = 2 * Math.PI * r;
   return `<svg class="ring ${cls || ''}" viewBox="0 0 38 38"><circle cx="19" cy="19" r="${r}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="4"/>
@@ -8330,7 +8379,7 @@ function fieldHTML(f, i, ans) {
 }
 function taskHead(task, opts = {}) {
   const g = GEN_BY_ID[task.gid], t = topicOf(g.topic);
-  return `<div class="meta">${task.sec ? `<span class="chip akchip">${task.sec}</span>` : ''}<span class="chip acc">${esc(g.title)}</span>${g.ak && !task.sec ? `<span class="chip akchip">${genSubj(g) === 'eb' ? 'Probeklausur-Typ' : 'Altklausur-Typ'}</span>` : ''}${opts.showTopic || g.az ? `<span class="chip">${t.nr} ${esc(t.title)}</span>` : ''}${opts.extraChip || ''}${task.table ? `<button class="chip" data-modal="fst" style="cursor:pointer">Tabelle F_St</button>` : ''}</div>
+  return `<div class="meta">${task.sec ? `<span class="chip akchip">${task.sec}</span>` : ''}<span class="chip acc">${esc(g.title)}</span>${g.ak && !task.sec ? `<span class="chip akchip">${genSubj(g) === 'eb' ? 'Probeklausur-Typ' : 'Altklausur-Typ'}</span>` : ''}${isExcl(g) ? '<span class="chip">nicht klausurrelevant</span>' : ''}${opts.showTopic || g.az ? `<span class="chip">${t.nr} ${esc(t.title)}</span>` : ''}${opts.extraChip || ''}${task.table ? `<button class="chip" data-modal="fst" style="cursor:pointer">Tabelle F_St</button>` : ''}</div>
     <div class="q">${task.q}</div>${refHTML(task.gid)}`;
 }
 function taskHTML(task, opts = {}) {
@@ -8621,12 +8670,12 @@ const remMs = () => TestState.limit ? TestState.limit - elapsedMs() : null;
 const fmtRem = ms => { const t = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0'); };
 function viewTestSetup(q) {
   const pre = q.ch ? [+q.ch] : subjChapters().filter(c => TOPICS.some(t => t.ch === c.id && !isLexT(t.id))).map(c => c.id);
-  const cfg = TestState.cfg = TestState.cfg && !q.ch && TestState.cfg.subj === SUBJ ? TestState.cfg : { subj: SUBJ, ch: pre, topics: TOPICS.filter(t => pre.includes(t.ch)).map(t => t.id), n: 10, mc: true, calc: true, az: true, steps: false };
+  const cfg = TestState.cfg = TestState.cfg && !q.ch && TestState.cfg.subj === SUBJ ? TestState.cfg : { subj: SUBJ, ch: pre, topics: TOPICS.filter(t => pre.includes(t.ch) && !topicOut(t.id)).map(t => t.id), n: 10, mc: true, calc: true, az: true, steps: false };
   ['calc', 'az'].forEach(k => { if (cfg[k] === undefined) cfg[k] = true; }); if (cfg.steps === undefined) cfg.steps = false;
   return `<div class="kt">` + header('Test', subjHome()) + `
   <div class="hero"><h2>Test zusammenstellen</h2><p>Aufgaben aus mehreren Bereichen gemischt – Auswertung am Ende.</p></div>
   <div class="glass sect"><h4>Bereiche</h4><div class="chips">${subjChapters().map(c => `<button class="tog ${c.cls} ${cfg.ch.includes(c.id) ? 'on' : ''}" data-tch="${c.id}">${c.short}</button>`).join('')}</div></div>
-  <div class="glass sect"><h4>Unterthemen</h4><div class="chips">${TOPICS.filter(t => cfg.ch.includes(t.ch)).map(t => `<button class="tog ${chapterOf(t.ch).cls} ${cfg.topics.includes(t.id) ? 'on' : ''}" data-ttop="${t.id}">${t.nr} ${esc(t.title)}</button>`).join('')}</div></div>
+  <div class="glass sect"><h4>Unterthemen</h4><div class="chips">${TOPICS.filter(t => cfg.ch.includes(t.ch) && !topicOut(t.id)).map(t => `<button class="tog ${chapterOf(t.ch).cls} ${cfg.topics.includes(t.id) ? 'on' : ''}" data-ttop="${t.id}">${t.nr} ${esc(t.title)}</button>`).join('')}</div></div>
   <div class="glass sect"><h4>Anzahl Aufgaben</h4><div class="chips">${[5, 10, 15, 20].map(n => `<button class="tog ${cfg.n === n ? 'on' : ''}" data-tn="${n}">${n}</button>`).join('')}</div>
   <h4 style="margin-top:14px">Aufgabenarten</h4><div class="chips"><button class="tog ${cfg.calc ? 'on' : ''}" data-tkind="calc">Rechenaufgaben</button><button class="tog ${cfg.mc ? 'on' : ''}" data-tkind="mc">Verständnisfragen</button><button class="tog ${cfg.az ? 'on' : ''}" data-tkind="az">Ansatz-Aufgaben</button></div>
   <h4 style="margin-top:14px">Rechenweg</h4><div class="seg" style="margin:0"><button class="${cfg.steps ? '' : 'on'}" data-tsteps="0">Nur Ergebnis</button><button class="${cfg.steps ? 'on' : ''}" data-tsteps="1">Schritt für Schritt</button></div>
@@ -8639,7 +8688,7 @@ function mountTestSetup() {
   $app.querySelectorAll('[data-tch]').forEach(b => b.onclick = () => {
     const id = +b.dataset.tch; const on = cfg.ch.includes(id);
     if (on) { cfg.ch = cfg.ch.filter(x => x !== id); cfg.topics = cfg.topics.filter(t => topicOf(t).ch !== id); }
-    else { cfg.ch.push(id); cfg.topics.push(...TOPICS.filter(t => t.ch === id).map(t => t.id)); }
+    else { cfg.ch.push(id); cfg.topics.push(...TOPICS.filter(t => t.ch === id && !topicOut(t.id)).map(t => t.id)); }
     render();
   });
   $app.querySelectorAll('[data-ttop]').forEach(b => b.onclick = () => { const id = b.dataset.ttop; cfg.topics = cfg.topics.includes(id) ? cfg.topics.filter(x => x !== id) : cfg.topics.concat(id); render(); });
